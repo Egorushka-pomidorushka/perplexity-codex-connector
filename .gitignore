@@ -14,3 +14,9 @@ node_modules/
 .wrangler/
 worker/wrangler.toml
 .DS_Store
+.dev.vars*
+wrangler.json
+wrangler.jsonc
+*.p12
+*.pfx
+credentials.json

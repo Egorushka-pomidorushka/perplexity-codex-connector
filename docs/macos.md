@@ -1,5 +1,7 @@
 # Развёртывание на macOS
 
+[English](macos.en.md) · **Русский** · [README](../README.ru.md)
+
 Для новой установки нужны Python 3.11 или новее, Node.js для Wrangler, Codex CLI и `cloudflared`. Каждый пользователь разворачивает собственные Worker, туннель, VPC Service и сервисный токен Access. Покупать домен для `workers.dev` не нужно.
 
 Проверенные версии на Mac — Codex CLI `0.177.3`, `cloudflared` `2026.12.0` и Python `3.15.2`.
@@ -26,24 +28,23 @@ bridge/.venv/bin/python -B bridge/pplx_codex_text_bridge.py \
 2. Создайте HTTP VPC Service с этим туннелем и адресом `127.0.0.1:8790`. Скопируйте идентификатор сервиса в свой `worker/wrangler.toml`. [Создание VPC Service](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/)
 
    ```zsh
-   cd worker
-   cp wrangler.toml.example wrangler.toml
+   cp worker/wrangler.toml.example worker/wrangler.toml
    ```
 
-   Замените `service_id` на ваш VPC Service ID. Worker сохраняет `Authorization` и заголовки MCP при проксировании. Скопируйте адрес `workers.dev` из вывода деплоя и добавьте `/mcp`.
+   Выберите свободное имя Worker в своём аккаунте, чтобы не перезаписать существующее развёртывание. Замените `service_id` на ваш VPC Service ID. Worker сохраняет `Authorization` и заголовки MCP при проксировании. Скопируйте адрес `workers.dev` из вывода деплоя и добавьте `/mcp`.
 
    ```zsh
-   npx wrangler deploy
+   (cd worker && npx wrangler login && npx wrangler deploy)
    ```
 
-3. Включите Cloudflare Access для production URL этого Worker. Добавьте политику **Service Auth** и включите в неё конкретный сервисный токен Perplexity. Скопируйте его **Client ID и Client Secret** для формы Perplexity. [Access для Worker](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [Сервисные токены](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
+3. Включите Cloudflare Access для production URL этого Worker. Добавьте политику **Service Auth** и включите в неё конкретный сервисный токен Perplexity. Скопируйте его **Client ID и Client Secret** для формы Perplexity. До запуска туннеля убедитесь, что Access отклоняет запросы без сервисного токена. [Access для Worker](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [Сервисные токены](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/)
 4. Создайте отдельный `PILOT_TOKEN` из 64 строчных шестнадцатеричных символов. На macOS можно отправить случайное значение прямо в буфер обмена:
 
    ```zsh
    openssl rand -hex 32 | tr -d '\n' | pbcopy
    ```
 
-   Это API Key локального MCP. Сохраните его в менеджере паролей или сразу используйте в обоих местах. Токен туннеля вводится только для `cloudflared`. Client ID и Client Secret используются только в настройках Perplexity.
+   Это API Key локального MCP. Сохраните его в менеджере паролей или сразу используйте в обоих местах, затем очистите буфер обмена. Токен туннеля вводится только для `cloudflared`. Client ID и Client Secret используются только в настройках Perplexity.
 
 ## 3. Запустите коннектор
 
@@ -62,4 +63,4 @@ pplx-connector start
 
 В **Plugins → Add custom → Add MCP connector → Remote** укажите свой HTTPS URL с путём `/mcp` и настройте **Streamable HTTP**, **Authentication → API Key** с `PILOT_TOKEN` и **Network access → Cloudflare Access** со своей парой Client ID и Client Secret. Запрос без Access-токена должен получить отказ `403`, локальный MCP без `PILOT_TOKEN` отвечает `401`. [Настройка remote MCP](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors)
 
-Проведите сквозную проверку в обычном чате с синтетическим примером из README. После ротации туннеля используйте `setup --replace-tunnel-token`. Для замены обоих локальных ключей используйте `setup --replace-keys` и обновите поле API Key Perplexity при изменении `PILOT_TOKEN`.
+Проведите сквозную проверку в обычном чате с [синтетическим примером из README](../README.ru.md). После ротации туннеля используйте `setup --replace-tunnel-token`. Для замены обоих локальных ключей используйте `setup --replace-keys` и обновите поле API Key Perplexity при изменении `PILOT_TOKEN`.

@@ -1,68 +1,82 @@
-# Perplexity → локальный Codex
+# Perplexity Codex Connector
 
-Личный MCP-коннектор для обычного чата проекта Perplexity. Perplexity выбирает небольшие выдержки из проекта, формулирует подзадачу и вызывает Codex CLI на вашем Mac. Результат возвращается через MCP в тот же чат. Модель и reasoning Codex можно задать при настройке и переопределить в сообщении.
+**English** · [Русский](README.ru.md) &nbsp; [![CI](https://github.com/Egorushka-pomidorushka/perplexity-codex-connector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Egorushka-pomidorushka/perplexity-codex-connector/actions/workflows/ci.yml) &nbsp; [MIT](LICENSE)
+
+Ask Codex for a second opinion from a Perplexity project chat. Perplexity calls the `ask_codex` tool with a question and selected excerpts. The bridge runs Codex CLI on your Mac and returns a text answer to the same chat.
+
+For example, ask Perplexity to check an explanation against a paragraph from your notes. Perplexity selects the paragraph and can flag differences between the two answers. Your Mac needs to be awake and online during the session.
 
 ```text
-Perplexity → Cloudflare Access → Worker /mcp → VPC Service → cloudflared → Python MCP → Codex CLI
+Perplexity → Cloudflare Access → Worker /mcp → VPC Service
+                                                   ↓
+Codex CLI  ← Python MCP bridge on 127.0.0.1:8790 ← cloudflared
 ```
 
-Для рабочего адреса используется `workers.dev`. Workers VPC доступен на бесплатном плане в бете. У Worker действуют [лимиты своего плана](https://developers.cloudflare.com/workers/platform/limits/). [Документация Workers VPC](https://developers.cloudflare.com/workers-vpc/platform/pricing/)
+**Platform** · macOS only. The CLI currently prints status and error messages in Russian. [Windows and Linux notes](docs/windows-linux.md)
 
-## Что проверено
+## Get started
 
-- На macOS пройден маршрут через постоянный адрес Worker из обычного чата проекта. Автоматический `ask_codex` вернул ожидаемый ответ на синтетический текст без `RUN` и `SEND` в Терминале.
-- Режим `start` включает туннель и MCP в фоне. `stop` выключает их вместе. `status` показывает состояние соединения и параметры сессии. Работоспособный Mac должен быть включён и подключён к сети.
-- Запуск, повторный `start`, ручная остановка и автоматическое завершение пары процессов проверены на локальных заглушках. Реальный запуск через утилиту проверяется после настройки своих ключей.
-- Одна сессия принимает до 10 задач за 45 минут. Как только MCP останавливается, утилита завершает и туннель. Codex запускается для принятого запроса. Для запуска следующей сессии используется `start`.
-- У клиента Perplexity могут быть собственные подтверждения инструмента. Утилита управляет только запуском на Mac.
+You need Python 3.11+, Node.js and npm, Codex CLI, `cloudflared`, a Cloudflare account and remote MCP access in Perplexity.
 
-## Установка
+```sh
+git clone https://github.com/Egorushka-pomidorushka/perplexity-codex-connector.git
+cd perplexity-codex-connector
+```
 
-1. Выполните [настройку macOS и Cloudflare](docs/macos.md).
-2. Один раз установите команду из каталога проекта:
+Follow the [macOS setup guide](docs/macos.en.md) to create a dedicated Codex profile, check isolation, deploy your Worker, protect it with Access, and install the command. Keep the checkout in place. The command links to `pplx_connector.py`.
 
-   ```zsh
-   ./pplx_connector.py install
-   ```
+Once configured, run these from any directory.
 
-   Установка создаёт ссылку `~/.local/bin/pplx-connector` на скрипт проекта. Если утилита попросит добавить `~/.local/bin` в `PATH`, добавьте указанную строку в `~/.zshrc`. Храните каталог проекта по тому пути, с которого установили команду.
-3. Из любой папки запустите настройку:
+```sh
+pplx-connector start
+pplx-connector status
+# When you finish
+pplx-connector stop
+```
 
-   ```zsh
-   pplx-connector setup \
-     --default-model gpt-6.2-sol --default-reasoning medium \
-     --allow-model gpt-6.1-terra
-   ```
+`start` waits for the tunnel and bridge, then runs them in the background. `status` reports local readiness. To check the entire route, use the example below.
 
-   В скрытые запросы утилиты последовательно введите Tunnel token из **Networking → Tunnels → Overview** и тот же API Key, что в настройках Perplexity. `setup` проверяет формат, сохраняет ключи в Связке ключей и сверяет запись с исходным вводом. После ротации туннеля используйте `setup --replace-tunnel-token`. Для замены обоих ключей есть `setup --replace-keys`. Обычный повторный `setup` обновляет параметры сессии и предлагает исправить некорректно сохранённое значение.
-4. Во время работы используйте команды из любой папки:
+## Try it in a project
 
-   ```zsh
-   pplx-connector start
-   pplx-connector status
-   pplx-connector stop
-   ```
+1. Attach [course-test.txt](examples/course-test.txt) to a test project in Perplexity.
+2. Ask “Use `ask_codex` to read the COURSE_TEST line I provided and return its last eight characters.”
+3. Look for an actual tool call in the chat and check for `39bf275d`. Perplexity may ask you to confirm.
 
-`start` ждёт готовности QUIC и локального MCP. Когда команда закончится, окно Терминала можно закрыть. Уже работающий ручной MCP на `8790` нужно остановить перед первым управляемым стартом. `stop` управляет только процессами, запущенными этой утилитой.
+To let Perplexity decide when to call the tool, add this to your project instructions.
 
-## Использование в проекте Perplexity
+> When a second opinion would help, call Codex MCP. Send a focused question and only the relevant excerpts to `ask_codex`. Pass any requested model and reasoning level in the corresponding fields. Use the answer and explain any important disagreements.
 
-Откройте обычный чат проекта и добавьте в его инструкции:
+## Choose a model
 
-> Когда задаче полезна независимая проверка или дополнительный разбор, используй Codex MCP. Сам сформулируй подзадачу. В `ask_codex` передай вопрос и только нужные выдержки из проекта. Если я указал модель Codex или reasoning, передай их в поля `model` и `reasoning`. Используй результат в итоговом ответе и отметь существенные расхождения.
+Use model IDs available to your Codex account. For example, set a default and allow one alternative.
 
-Для первого теста добавьте [синтетический файл](examples/course-test.txt) в тестовый проект и попросите Codex назвать последние восемь символов значения `COURSE_TEST`. Ожидается `39bf275d`. Подтвердите, что чат действительно показал вызов `ask_codex`. При следующей проверке задайте обычный вопрос по тому же файлу, чтобы удостовериться, что инструкция проекта приводит к вызову инструмента.
+```sh
+pplx-connector setup --default-model gpt-6.2-sol --default-reasoning medium --allow-model gpt-6.1-terra
+```
 
-MCP принимает вопрос до 2 КиБ и выдержки до 8 КиБ на вызов. Содержимое выдержек обрабатывается как данные. Сетевой доступ команд и доступ к остальным пользовательским файлам ограничиваются локальным профилем. Сетевое соединение самого CLI с OpenAI требуется для генерации. Не включайте запись тел запросов в Worker, Access или в локальные журналы.
+Changes apply on the next `start`. If a session is active, stop it first. To switch for one request, ask Perplexity to pass `model=gpt-6.1-terra` and `reasoning=high` to `ask_codex`. Each setup command that includes `--allow-model` replaces the extra list. Repeat that flag in the same command to allow several models.
 
-## Структура
+## Limits and privacy
 
-| Путь | Назначение |
+| Scope | Limit |
 | --- | --- |
-| `pplx_connector.py` | Настройка ключей и управление двумя локальными процессами на macOS |
-| `bridge/` | Текстовый MCP и запуск Codex CLI |
-| `worker/` | Проксирование `/mcp` в Workers VPC и шаблон Wrangler |
-| `examples/` | Синтетический файл для проверки |
-| `docs/` | Настройка платформ и проверка разрешений |
+| Session | 45 minutes, up to 10 accepted calls, one at a time |
+| Call | 45 seconds or the remaining session time, whichever is shorter |
+| UTF-8 text | 2 KiB question, 8 KiB excerpts, 4 KiB answer |
 
-[Windows и Linux](docs/windows-linux.md) пока не проверены. Перед открытой публикацией выберите лицензию и проверьте, что в Git попали только исходники и синтетические данные примера.
+An accepted call counts even if it times out. After the tenth call, stop and start a new session to continue. The bridge marks shortened answers with `truncated`.
+
+The CLI runs on your Mac. Text passes through Perplexity and Cloudflare and is sent to OpenAI for inference. Use only material you can share with these services. See [security and credential handling](SECURITY.md).
+
+## Development
+
+From the repository root with the [virtual environment](docs/macos.en.md) installed and Node.js 24 available, run
+
+```sh
+bridge/.venv/bin/python -m unittest discover -s tests -v
+node --test tests/worker.test.mjs
+```
+
+The tests use synthetic data, an in-process MCP client and stand-ins for external services. [CI](.github/workflows/ci.yml) also runs the Codex filesystem isolation check on macOS with an empty profile.
+
+[Release notes](CHANGELOG.md) · [MIT license](LICENSE) · Independent community project

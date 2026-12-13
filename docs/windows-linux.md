@@ -1,4 +1,8 @@
-# Windows и Linux
+# Windows and Linux
+
+The launcher targets macOS. Other platforms need their own checks for filesystem isolation, credential storage, background process management, Python environment paths and QUIC connectivity. The Worker can be reused. No Windows, WSL or Linux setup has been verified.
+
+## Windows и Linux
 
 Worker, протокол MCP, Cloudflare Access и `workers.dev` не зависят от ОС. Локальный изолированный запуск и консольная утилита этого комплекта проверялись только для macOS. Репозиторий не заявляет поддержку Windows или Linux.
 
