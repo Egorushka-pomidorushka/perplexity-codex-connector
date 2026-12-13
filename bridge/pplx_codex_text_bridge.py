@@ -291,12 +291,14 @@ def main():
     if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--codex-home", type=Path, default=Path.home() / "pplx-codex-bridge" / "codex-home")
+    parser.add_argument("--codex-home", type=Path, default=Path.home() / "pplx-codex-bridge" / "codex-home",
+                        help="Directory for the dedicated Codex profile and login.")
     parser.add_argument("--default-model", default="default", metavar="MODEL",
                         help="Codex model for calls that omit model or select default.")
     parser.add_argument("--default-reasoning", default="default", choices=REASONING_VALUES,
                         help="Codex reasoning effort for calls that omit reasoning or select default.")
-    parser.add_argument("--allow-model", action="append", default=[], metavar="MODEL")
+    parser.add_argument("--allow-model", action="append", default=[], metavar="MODEL",
+                        help="Allow an extra model for this session. Repeat for multiple models.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check-sandbox", action="store_true", help="Verify local isolation without opening the listener.")
     mode.add_argument("--diagnose", action="store_true", help="Run a fixed synthetic Codex call without opening the listener.")

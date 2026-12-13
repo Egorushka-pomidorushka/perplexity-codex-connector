@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 · 2026-12-13
 
-- Added Linux, WSL 2 and native Windows 11 support with a required MXC compatibility check.
+- Added Linux support and a native Windows 11 launcher. Native Windows requires Microsoft Execution Containers (MXC). Use the [WSL 2 setup](docs/windows.en.md) on systems without MXC.
 - Added Linux Secret Service, Windows DPAPI and optional per-session credential prompts.
 - Added bilingual platform guides and a step-by-step Cloudflare walkthrough.
-- Extended CI to test background sessions on three operating systems. Windows runners without MXC verify refusal to start. Successful MXC isolation remains unverified.
+- Documented every command and flag in [English](docs/cli.en.md) and [Russian](docs/cli.md). Added help text and examples to the CLI.
+- Tested background sessions on macOS, Ubuntu and Windows with Python 3.11 and 3.15. Windows CI verified DPAPI and refusal to start without MXC. A successful native MXC launch and end-to-end Perplexity calls on Windows, WSL 2 and Linux remain unverified.
 
 ## v0.1.0 · 2026-12-13
 

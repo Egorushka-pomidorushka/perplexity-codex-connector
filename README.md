@@ -12,6 +12,8 @@ Perplexity → Cloudflare Access → Worker /mcp → VPC Service
 Codex CLI  ← Python MCP bridge on 127.0.0.1:8790 ← cloudflared
 ```
 
+**[Command and flag reference](docs/cli.en.md)** · In your terminal, run `pplx-connector --help` or `pplx-connector setup --help`.
+
 ## Get started
 
 You need Python 3.11+, Node.js with npm, Codex CLI, `cloudflared`, a Cloudflare account and remote MCP access in Perplexity. The CLI currently prints status and error messages in Russian.

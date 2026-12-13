@@ -6,6 +6,7 @@ import base64
 import getpass
 import http.client
 import json
+import locale
 import os
 import re
 import signal
@@ -456,24 +457,73 @@ def stop():
     raise ConnectorError("Остановка ещё не завершилась. Выполните status.")
 
 
+def build_parser():
+    language = locale.setlocale(locale.LC_CTYPE).lower()
+
+    def tr(en, ru):
+        return ru if language.startswith(("ru", "russian")) else en
+
+    def examples(*commands):
+        return "\n".join("  pplx-connector " + command for command in commands)
+
+    guide = tr(f"Full guide: {ROOT / 'docs/cli.en.md'}", f"Справочник: {ROOT / 'docs/cli.md'}")
+    parser = argparse.ArgumentParser(
+        prog="pplx-connector", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=tr(__doc__, "Управление коннектором Perplexity → Codex на macOS, Linux и Windows."),
+        epilog=examples("setup --help", "start --prompt", "status", "stop") + "\n\n" + guide,
+    )
+    subcommands = parser.add_subparsers(dest="action", required=True)
+
+    def command(name, summary, *sample):
+        return subcommands.add_parser(
+            name, help=summary, description=summary,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            epilog=examples(*sample) + "\n\n" + guide,
+        )
+
+    command("install", tr("Make the command available from any folder.",
+                          "Сделать команду доступной из любой папки."), "install")
+    configure = command(
+        "setup", tr("Save credentials and preferences for the next start.",
+                    "Настроить ключи и параметры для следующего запуска."),
+        "setup", "setup --no-store --default-reasoning medium",
+        "setup --default-model MODEL_A --allow-model MODEL_B --allow-model MODEL_C",
+    )
+    configure.add_argument("--default-model", metavar="MODEL", help=tr(
+        "Model for calls without an override. Use default to let Codex choose.",
+        "Модель для запросов без явного выбора. Значение default возвращает выбор Codex."))
+    configure.add_argument("--default-reasoning", choices=EFFORTS, metavar="LEVEL", help=tr(
+        "Reasoning effort. Supported levels depend on the model.",
+        "Уровень рассуждения. Доступные уровни зависят от модели.") + " " + ", ".join(EFFORTS))
+    configure.add_argument("--allow-model", action="append", metavar="MODEL", help=tr(
+        "Replace the extra model list. Repeat this flag for each model to keep.",
+        "Заменить список дополнительных моделей. Повторите флаг для каждой нужной модели."))
+    change_keys = configure.add_mutually_exclusive_group()
+    change_keys.add_argument("--replace-keys", action="store_true", help=tr(
+        "Prompt for both the tunnel token and MCP API key again.",
+        "Заново запросить токен туннеля и API-ключ MCP."))
+    change_keys.add_argument("--replace-tunnel-token", action="store_true", help=tr(
+        "Replace the tunnel token and keep a valid saved MCP key.",
+        "Заменить токен туннеля, сохранив действующий ключ MCP."))
+    change_keys.add_argument("--no-store", action="store_true", help=tr(
+        "Save preferences without reading or writing credentials.",
+        "Сохранить настройки без чтения и записи ключей."))
+    launch = command("start", tr("Start the MCP bridge and QUIC tunnel in the background.",
+                                 "Запустить MCP-сервер и туннель QUIC в фоне."), "start", "start --prompt")
+    launch.add_argument("--prompt", action="store_true", help=tr(
+        "Enter both keys for this session only. Saved keys stay untouched.",
+        "Ввести оба ключа только для этой сессии. Сохранённые ключи останутся без изменений."))
+    command("status", tr("Show local readiness and active session settings.",
+                         "Показать локальное состояние и параметры активной сессии."), "status")
+    command("stop", tr("Stop the managed bridge and tunnel. Saved settings are retained.",
+                       "Остановить управляемые сервер и туннель. Настройки сохранятся."), "stop")
+    return parser
+
+
 def main():
     if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description=__doc__)
-    subcommands = parser.add_subparsers(dest="action", required=True)
-    subcommands.add_parser("install", help="Make pplx-connector available in your shell.")
-    configure = subcommands.add_parser("setup", help="Save credentials and session preferences on this computer.")
-    configure.add_argument("--default-model", metavar="MODEL")
-    configure.add_argument("--default-reasoning", choices=EFFORTS)
-    configure.add_argument("--allow-model", action="append", metavar="MODEL")
-    change_keys = configure.add_mutually_exclusive_group()
-    change_keys.add_argument("--replace-keys", action="store_true", help="Prompt for both current tokens again.")
-    change_keys.add_argument("--replace-tunnel-token", action="store_true", help="Replace only the token for cloudflared.")
-    change_keys.add_argument("--no-store", action="store_true", help="Update preferences without accessing secrets.")
-    launch = subcommands.add_parser("start")
-    launch.add_argument("--prompt", action="store_true", help="Read both tokens interactively without storing them.")
-    for action in ("status", "stop"):
-        subcommands.add_parser(action)
+    parser = build_parser()
     os.umask(0o077)
     if sys.argv[1:] == ["_supervise"]:
         # This entry point receives credentials over an anonymous pipe from start.

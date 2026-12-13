@@ -12,6 +12,8 @@ Perplexity → Cloudflare Access → Worker /mcp → VPC Service
 Codex CLI  ← Python MCP-сервер на 127.0.0.1:8790 ← cloudflared
 ```
 
+**[Справочник по всем командам и флагам](docs/cli.md)** · В терминале выполните `pplx-connector --help` или `pplx-connector setup --help`.
+
 ## Быстрый старт
 
 Понадобятся Python 3.11 или новее, Node.js и npm, Codex CLI, `cloudflared`, аккаунт Cloudflare и возможность подключать удалённые MCP-серверы в Perplexity.
