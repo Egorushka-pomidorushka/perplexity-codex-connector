@@ -92,3 +92,19 @@ class SystemTests(unittest.TestCase):
         self.assertFalse(cli.supervisor_active())
         self.assertFalse((cli.STATE / "status.json").exists())
         self.assertTrue(all(cli.http_status(port, "/") is None for port in ports))
+
+    @unittest.skipUnless(os.name == "nt", "Windows launcher")
+    def test_windows_install_preserves_user_path(self):
+        import winreg
+        import ctypes
+        root = cli.STATE / "project"
+        python = root / "bridge/.venv/Scripts/python.exe"
+        python.parent.mkdir(parents=True)
+        python.touch()
+        with patch.object(cli, "ROOT", root), patch.object(winreg, "CreateKeyEx"), \
+                patch.object(winreg, "QueryValueEx", return_value=("%APPDATA%\\tools", winreg.REG_EXPAND_SZ)), \
+                patch.object(winreg, "SetValueEx") as write, \
+                patch.object(ctypes.windll.user32, "SendMessageTimeoutW"):
+            cli.install_command()
+            self.assertEqual(write.call_args.args[-1], "%APPDATA%\\tools;" + str(root / "bin"))
+            self.assertEqual(write.call_args.args[-2], winreg.REG_EXPAND_SZ)

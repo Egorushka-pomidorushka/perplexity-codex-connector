@@ -288,6 +288,8 @@ async def serve(app, deadline):
 
 
 def main():
+    if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex-home", type=Path, default=Path.home() / "pplx-codex-bridge" / "codex-home")
     parser.add_argument("--default-model", default="default", metavar="MODEL",

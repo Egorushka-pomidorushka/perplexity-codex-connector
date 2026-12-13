@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 
@@ -105,7 +106,7 @@ def own_windows_process_tree():
     """Only called in the dedicated supervisor. Children inherit its job."""
     import win32api
     import win32job
-    job = win32job.CreateJobObject(None, None)
+    job = win32job.CreateJobObject(None, "pplx-codex-" + uuid.uuid4().hex)
     kind = win32job.JobObjectExtendedLimitInformation
     limits = win32job.QueryInformationJobObject(job, kind)
     limits["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
