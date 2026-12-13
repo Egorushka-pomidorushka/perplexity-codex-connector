@@ -149,7 +149,8 @@ def install_command():
         if not (ROOT / "bridge/.venv/Scripts/python.exe").is_file():
             raise ConnectorError("Создайте окружение bridge/.venv по инструкции docs/windows.md.")
         import winreg
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, "Environment", 0,
+                                winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
             try:
                 current, kind = winreg.QueryValueEx(key, "Path")
             except FileNotFoundError:
@@ -457,6 +458,8 @@ def stop():
 
 
 def main():
+    if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     subcommands = parser.add_subparsers(dest="action", required=True)
     subcommands.add_parser("install", help="Make pplx-connector available in your shell.")
@@ -490,11 +493,10 @@ def main():
     try:
         if args.action == "setup":
             setup(args)
+        elif args.action == "start":
+            start(args.prompt)
         else:
-            if args.action == "start":
-                start(args.prompt)
-            else:
-                {"install": install_command, "status": status, "stop": stop}[args.action]()
+            {"install": install_command, "status": status, "stop": stop}[args.action]()
     except ConnectorError as error:
         parser.exit(1, f"{error}\n")
     except (OSError, ValueError) as error:

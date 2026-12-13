@@ -6,8 +6,8 @@ import hmac
 import json
 import os
 import re
-import sys
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import suppress
@@ -49,7 +49,7 @@ DISABLED_FEATURES = (
 def policy_flags(codex):
     flags = POLICY_FLAGS.copy()
     if sys.platform == "win32":
-        flags.extend(("-c", 'windows.sandbox="elevated"', "-c", "features.prefer_mxc=true"))
+        flags.extend(("-c", 'windows.sandbox="mxc"'))
     if sys.platform == "linux":
         # Grant only the CLI binary for bwrap's second exec, never the surrounding profile.
         binary = json.dumps(str(Path(codex).resolve()), ensure_ascii=False)
