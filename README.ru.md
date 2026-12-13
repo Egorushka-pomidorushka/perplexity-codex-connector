@@ -2,9 +2,9 @@
 
 [English](README.md) · **Русский** &nbsp; [![CI](https://github.com/Egorushka-pomidorushka/perplexity-codex-connector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Egorushka-pomidorushka/perplexity-codex-connector/actions/workflows/ci.yml) &nbsp; [MIT](LICENSE)
 
-Получайте второе мнение Codex прямо в чате проекта Perplexity. Perplexity передаёт вопрос и выбранные отрывки в инструмент `ask_codex`. Локальный MCP-сервер запускает Codex CLI на вашем Mac и возвращает текстовый ответ в тот же чат.
+Получайте второе мнение Codex прямо в чате проекта Perplexity. Perplexity передаёт вопрос и выбранные отрывки в инструмент `ask_codex`. Локальный MCP-сервер запускает Codex CLI на вашем компьютере и возвращает текстовый ответ в тот же чат.
 
-Например, попросите Perplexity сверить объяснение с абзацем из конспекта. Perplexity выберет фрагмент и сможет показать, где ответы расходятся. Во время сессии Mac должен оставаться включённым, иметь доступ к сети и не переходить в режим сна.
+Например, попросите Perplexity сверить объяснение с абзацем из конспекта. Perplexity выберет фрагмент и сможет показать, где ответы расходятся. Во время сессии компьютер должен оставаться включённым, иметь доступ к сети и не переходить в режим сна.
 
 ```text
 Perplexity → Cloudflare Access → Worker /mcp → VPC Service
@@ -12,20 +12,24 @@ Perplexity → Cloudflare Access → Worker /mcp → VPC Service
 Codex CLI  ← Python MCP-сервер на 127.0.0.1:8790 ← cloudflared
 ```
 
-**Платформа** · Только macOS. Сообщения о состоянии и ошибках отображаются на русском языке. [О Windows и Linux](docs/windows-linux.md)
-
 ## Быстрый старт
 
 Понадобятся Python 3.11 или новее, Node.js и npm, Codex CLI, `cloudflared`, аккаунт Cloudflare и возможность подключать удалённые MCP-серверы в Perplexity.
 
-```sh
-git clone https://github.com/Egorushka-pomidorushka/perplexity-codex-connector.git
-cd perplexity-codex-connector
-```
+**1. Выберите систему.** Откройте одну из инструкций, установите команду и проверьте изоляцию Codex.
 
-Следуйте [инструкции для macOS](docs/macos.md), чтобы создать отдельный профиль Codex, проверить изоляцию, развернуть Worker, настроить Cloudflare Access и установить команду. Сохраните папку проекта на месте. Установленная команда ссылается на `pplx_connector.py`.
+| Система | Установка | Хранение ключей |
+| --- | --- | --- |
+| macOS | [Терминал](docs/macos.md) | Связка ключей |
+| Linux | [Ubuntu, Debian и другие дистрибутивы](docs/linux.md) | Secret Service или ввод при запуске |
+| Windows 11 с MXC | [Напрямую через PowerShell](docs/windows.md) | Windows DPAPI |
+| Windows без MXC | [Установка WSL 2](docs/windows.md) → [Ubuntu](docs/linux.md) | Ввод при запуске или хранилище Linux |
 
-После настройки команды доступны из любой папки.
+Для нативного запуска Windows требуется компонент Microsoft Execution Containers (MXC). На сервере Windows в GitHub Actions его нет, поэтому успешный запуск песочницы ещё предстоит проверить на совместимом ПК. Если проверка не проходит, используйте Ubuntu в WSL 2, сохранив ограничения доступа.
+
+**2. [Настройте Cloudflare и Perplexity по шагам](docs/cloudflare.md).** В инструкции есть прямые ссылки на разделы панели, таблица значений и проверка доступа перед запуском. Оставьте папку проекта на месте.
+
+**3. Запустите сессию.** После настройки команды доступны из любой папки.
 
 ```sh
 pplx-connector start
@@ -33,6 +37,8 @@ pplx-connector status
 # Когда работа закончена
 pplx-connector stop
 ```
+
+Для разового ввода обоих ключей без сохранения используйте `pplx-connector start --prompt`. Для настройки моделей без доступа к хранилищу используйте `setup --no-store`.
 
 `start` дожидается готовности туннеля и MCP, затем оставляет их работать в фоне. `status` показывает локальное состояние. Для проверки полного маршрута используйте пример ниже.
 
@@ -66,17 +72,17 @@ pplx-connector setup --default-model gpt-6.2-sol --default-reasoning medium --al
 
 Принятый запрос расходует лимит даже при тайм-ауте. После десятого запроса для продолжения остановите сессию и запустите новую. Сокращённые ответы получают признак `truncated`.
 
-CLI работает на Mac. Текст проходит через Perplexity и Cloudflare и отправляется в OpenAI для генерации ответа. Используйте только те материалы, которые можно передавать этим сервисам. [Безопасность и хранение ключей](SECURITY.md)
+CLI работает на вашем компьютере. Текст проходит через Perplexity и Cloudflare и отправляется в OpenAI для генерации ответа. Используйте только те материалы, которые можно передавать этим сервисам. [Безопасность и хранение ключей](SECURITY.md)
 
 ## Разработка
 
-Подготовьте [виртуальное окружение](docs/macos.md) и Node.js 24. В корне репозитория выполните
+Запустите тесты из корня проекта после настройки виртуального окружения и Node.js 24. В Windows замените `bridge/.venv/bin/python` на `.\bridge\.venv\Scripts\python.exe`.
 
 ```sh
 bridge/.venv/bin/python -m unittest discover -s tests -v
 node --test tests/worker.test.mjs
 ```
 
-Тесты используют синтетические данные, встроенный MCP-клиент и заглушки внешних сервисов. [GitHub Actions](.github/workflows/ci.yml) дополнительно проверяет изоляцию файловой системы Codex на macOS с пустым профилем.
+Тесты используют синтетические данные, встроенный MCP-клиент и заглушки внешних сервисов. [GitHub Actions](.github/workflows/ci.yml) дополнительно проверяет изоляцию файловой системы Codex с пустым профилем. При отсутствии MXC на Windows проверка успешного запуска отмечена как пропущенная после подтверждения отказа.
 
 [История версий](CHANGELOG.md) · [Лицензия MIT](LICENSE) · Независимый проект

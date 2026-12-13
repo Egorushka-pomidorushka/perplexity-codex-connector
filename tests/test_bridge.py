@@ -123,3 +123,19 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json()["result"]["structuredContent"]["answer"], "test")
             s.run_codex.assert_awaited_once()
+
+    def test_platform_profiles_restrict_read_access(self):
+        import tomllib
+        for platform in ("darwin", "linux", "win32"):
+            with patch.object(bridge.sys, "platform", platform):
+                flags = bridge.policy_flags("codex")
+            config = tomllib.loads("\n".join(flags[1::2]))
+            profile = config["permissions"][bridge.PROFILE]
+            self.assertFalse(profile["network"]["enabled"])
+            paths = profile["filesystem"]
+            self.assertEqual(paths[":root"], "deny")
+            self.assertEqual(paths[":workspace_roots"], "read")
+            if platform == "win32":
+                self.assertEqual(config["windows"]["sandbox"], "mxc")
+            if platform == "linux":
+                self.assertEqual(paths[str(Path("codex").resolve())], "read")

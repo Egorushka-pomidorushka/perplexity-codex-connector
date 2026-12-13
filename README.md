@@ -2,9 +2,9 @@
 
 **English** · [Русский](README.ru.md) &nbsp; [![CI](https://github.com/Egorushka-pomidorushka/perplexity-codex-connector/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Egorushka-pomidorushka/perplexity-codex-connector/actions/workflows/ci.yml) &nbsp; [MIT](LICENSE)
 
-Ask Codex for a second opinion from a Perplexity project chat. Perplexity calls the `ask_codex` tool with a question and selected excerpts. The bridge runs Codex CLI on your Mac and returns a text answer to the same chat.
+Ask Codex for a second opinion from a Perplexity project chat. Perplexity calls the `ask_codex` tool with a question and selected excerpts. The bridge runs Codex CLI on your computer and returns a text answer to the same chat.
 
-For example, ask Perplexity to check an explanation against a paragraph from your notes. Perplexity selects the paragraph and can flag differences between the two answers. Your Mac needs to be awake and online during the session.
+For example, ask Perplexity to check an explanation against a paragraph from your notes. Perplexity selects the paragraph and can flag differences between the two answers. Your computer needs to be awake and online during the session.
 
 ```text
 Perplexity → Cloudflare Access → Worker /mcp → VPC Service
@@ -12,20 +12,24 @@ Perplexity → Cloudflare Access → Worker /mcp → VPC Service
 Codex CLI  ← Python MCP bridge on 127.0.0.1:8790 ← cloudflared
 ```
 
-**Platform** · macOS only. The CLI currently prints status and error messages in Russian. [Windows and Linux notes](docs/windows-linux.md)
-
 ## Get started
 
-You need Python 3.11+, Node.js and npm, Codex CLI, `cloudflared`, a Cloudflare account and remote MCP access in Perplexity.
+You need Python 3.11+, Node.js with npm, Codex CLI, `cloudflared`, a Cloudflare account and remote MCP access in Perplexity. The CLI currently prints status and error messages in Russian.
 
-```sh
-git clone https://github.com/Egorushka-pomidorushka/perplexity-codex-connector.git
-cd perplexity-codex-connector
-```
+**1. Choose your computer.** Follow one guide to install the command and verify the Codex sandbox.
 
-Follow the [macOS setup guide](docs/macos.en.md) to create a dedicated Codex profile, check isolation, deploy your Worker, protect it with Access, and install the command. Keep the checkout in place. The command links to `pplx_connector.py`.
+| System | Installation | Credentials |
+| --- | --- | --- |
+| macOS | [Terminal](docs/macos.en.md) | Keychain |
+| Linux | [Ubuntu, Debian and other distributions](docs/linux.en.md) | Secret Service or session prompts |
+| Windows 11 with MXC | [Native PowerShell](docs/windows.en.md) | Windows DPAPI |
+| Windows without MXC | [Set up WSL 2](docs/windows.en.md) → [Ubuntu](docs/linux.en.md) | Session prompts or Linux keyring |
 
-Once configured, run these from any directory.
+Native Windows requires Microsoft Execution Containers (MXC). The hosted Windows runner lacks MXC, so a successful native sandbox launch still needs verification on a compatible PC. If your check fails, keep isolation enabled and use the Linux guide inside WSL 2.
+
+**2. [Connect Cloudflare and Perplexity](docs/cloudflare.en.md).** Follow the dashboard shortcuts, copy each value into its matching field and check access before starting. Keep the checkout in place.
+
+**3. Start a session.** Once configured, run these from any directory.
 
 ```sh
 pplx-connector start
@@ -33,6 +37,8 @@ pplx-connector status
 # When you finish
 pplx-connector stop
 ```
+
+Use `pplx-connector start --prompt` to enter both keys for one session without saving them. Use `setup --no-store` for model settings without accessing a credential store.
 
 `start` waits for the tunnel and bridge, then runs them in the background. `status` reports local readiness. To check the entire route, use the example below.
 
@@ -66,17 +72,17 @@ Changes apply on the next `start`. If a session is active, stop it first. To swi
 
 An accepted call counts even if it times out. After the tenth call, stop and start a new session to continue. The bridge marks shortened answers with `truncated`.
 
-The CLI runs on your Mac. Text passes through Perplexity and Cloudflare and is sent to OpenAI for inference. Use only material you can share with these services. See [security and credential handling](SECURITY.md).
+The CLI runs on your computer. Text passes through Perplexity and Cloudflare and is sent to OpenAI for inference. Use only material you can share with these services. See [security and credential handling](SECURITY.md).
 
 ## Development
 
-From the repository root with the [virtual environment](docs/macos.en.md) installed and Node.js 24 available, run
+From the repository root with the virtual environment installed and Node.js 24 available, run the commands below. On Windows, replace `bridge/.venv/bin/python` with `.\bridge\.venv\Scripts\python.exe`.
 
 ```sh
 bridge/.venv/bin/python -m unittest discover -s tests -v
 node --test tests/worker.test.mjs
 ```
 
-The tests use synthetic data, an in-process MCP client and stand-ins for external services. [CI](.github/workflows/ci.yml) also runs the Codex filesystem isolation check on macOS with an empty profile.
+The tests use synthetic data, an in-process MCP client and stand-ins for external services. [CI](.github/workflows/ci.yml) also runs the Codex filesystem isolation check using an empty profile. It reports a skip when Windows lacks MXC and the bridge rejects startup.
 
 [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · Independent community project

@@ -34,11 +34,6 @@ MAX_ANSWER_BYTES = 4 * 1024
 PROFILE = "perplexity-text-session"
 Reasoning = Literal["default", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
 REASONING_VALUES = get_args(Reasoning)
-POLICY_FLAGS = [
-    "-c", f'default_permissions="{PROFILE}"',
-    "-c", f'permissions.{PROFILE}.filesystem={{":root"="deny", ":minimal"="read", ":workspace_roots"="read"}}',
-    "-c", f"permissions.{PROFILE}.network.enabled=false",
-]
 DISABLED_FEATURES = (
     "shell_tool", "shell_snapshot", "apps", "hooks", "plugins", "remote_plugin",
     "skill_mcp_dependency_install", "multi_agent_v2", "code_mode", "goals", "memories",
@@ -47,14 +42,19 @@ DISABLED_FEATURES = (
 
 
 def policy_flags(codex):
-    flags = POLICY_FLAGS.copy()
+    paths = {":root": "deny", ":minimal": "read", ":workspace_roots": "read"}
+    if sys.platform == "linux":
+        # Bubblewrap needs to re-exec the native CLI inside the restricted environment.
+        paths[str(Path(codex).resolve())] = "read"
+    filesystem = ", ".join(f'{json.dumps(path, ensure_ascii=False)}="{mode}"'
+                           for path, mode in paths.items())
+    flags = [
+        "-c", f'default_permissions="{PROFILE}"',
+        "-c", f"permissions.{PROFILE}.filesystem={{{filesystem}}}",
+        "-c", f"permissions.{PROFILE}.network.enabled=false",
+    ]
     if sys.platform == "win32":
         flags.extend(("-c", 'windows.sandbox="mxc"'))
-    if sys.platform == "linux":
-        # Grant only the CLI binary for bwrap's second exec, never the surrounding profile.
-        binary = json.dumps(str(Path(codex).resolve()), ensure_ascii=False)
-        setting = next(i for i, flag in enumerate(flags) if ".filesystem=" in flag)
-        flags[setting] = flags[setting][:-1] + ", " + binary + '="read"}'
     return flags
 
 

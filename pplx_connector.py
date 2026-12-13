@@ -19,7 +19,6 @@ import warnings
 from contextlib import suppress
 from pathlib import Path
 
-
 from bridge.platform_runtime import child_environment, executable
 from bridge.system_support import (
     ConnectorError, acquire_lock, background_options, own_windows_process_tree,
@@ -479,8 +478,8 @@ def main():
     if sys.argv[1:] == ["_supervise"]:
         # This entry point receives credentials over an anonymous pipe from start.
         try:
+            # Keep the Windows job alive across the entire supervision loop.
             if sys.platform == "win32":
-                # Keep the job handle alive until the supervisor process exits.
                 global _windows_job
                 _windows_job = own_windows_process_tree()
             return supervise()

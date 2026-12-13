@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+
 class NativeSandboxTest(unittest.TestCase):
     def test_native_sandbox(self):
         with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
