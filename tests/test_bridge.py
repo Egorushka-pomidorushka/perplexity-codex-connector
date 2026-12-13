@@ -99,8 +99,8 @@ class BridgeTests(unittest.TestCase):
         with patch.object(sys, "argv",
                           ["bridge", "--codex-home", "."]), \
                 patch.dict(os.environ, {"PILOT_TOKEN": "a" * 64}), \
-                patch.object(bridge.shutil, "which", return_value="codex"), \
-                patch.object(bridge, "verify_macos_sandbox", return_value=False), \
+                patch.object(bridge, "executable", return_value="codex"), \
+                patch.object(bridge, "verify_sandbox", return_value=False), \
                 patch.object(bridge.os, "umask"), patch.object(bridge, "serve") as serve, \
                 redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as result:
             bridge.main()

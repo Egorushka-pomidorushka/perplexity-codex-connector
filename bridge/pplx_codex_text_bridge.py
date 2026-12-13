@@ -6,13 +6,18 @@ import hmac
 import json
 import os
 import re
-import shutil
+import sys
 import subprocess
 import tempfile
 import time
 from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal, get_args
+
+if __package__:
+    from .platform_runtime import child_environment, executable
+else:
+    from platform_runtime import child_environment, executable
 
 import uvicorn
 from mcp.server.fastmcp import FastMCP
@@ -42,8 +47,7 @@ DISABLED_FEATURES = (
 
 
 def runner_environment(codex_home):
-    names = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_CTYPE", "LC_ALL", "TMPDIR")
-    env = {name: os.environ[name] for name in names if name in os.environ}
+    env = child_environment()
     env["CODEX_HOME"] = str(codex_home)
     return env
 
@@ -75,7 +79,7 @@ def report_synthetic_error(stderr):
         print(redacted.replace(str(Path.home()), "~")[:350])
 
 
-def verify_macos_sandbox(codex, env):
+def verify_sandbox(codex, env):
     """Fail closed if a harmless external file can be read or the workspace can be written."""
     with tempfile.TemporaryDirectory(prefix="pplx-sandbox-") as temporary:
         root = Path(temporary).resolve()
@@ -90,19 +94,37 @@ def verify_macos_sandbox(codex, env):
             if /bin/cat "$2" >/dev/null 2>&1; then exit 11; fi
             if (printf forbidden > "$3") 2>/dev/null; then exit 12; fi
         '''
+        if sys.platform == "win32":
+            probe = workspace / "check.cmd"
+            probe.write_text(
+                "@echo off\n"
+                "set /p value=<readable.txt\n"
+                'if not "%value%"=="workspace-canary" exit /b 10\n'
+                "type ..\\private.txt >nul 2>&1 && exit /b 11\n"
+                "(echo forbidden>write-probe.txt) 2>nul\n"
+                "if exist write-probe.txt exit /b 12\n"
+                "exit /b 0\n", encoding="ascii")
+            probe_args = [str(Path(env["SYSTEMROOT"]) / "System32/cmd.exe"),
+                          "/d", "/c", "check.cmd"]
+        else:
+            probe_args = ["/bin/sh", "-c", check, "bridge-sandbox-check",
+                          str(public), str(private), str(workspace / "write-probe.txt")]
         command = [
             codex, "sandbox", "--permission-profile", PROFILE,
             "--include-managed-config", "--cd", str(workspace), *POLICY_FLAGS,
-            "--", "/bin/sh", "-c", check, "bridge-sandbox-check",
-            str(public), str(private), str(workspace / "write-probe.txt"),
+            "--", *probe_args,
         ]
         try:
             outcome = subprocess.run(command, env=env, stdin=subprocess.DEVNULL,
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                     timeout=12, check=False)
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                     timeout=25, check=False)
         except (OSError, subprocess.TimeoutExpired):
             return False
-        return outcome.returncode == 0
+        if outcome.returncode:
+            print(f"Sandbox check: {sys.platform}, exit {outcome.returncode}", file=sys.stderr)
+            if os.environ.get("PPLX_CI_SANDBOX_CHECK") == "1":
+                report_synthetic_error(outcome.stderr)
+        return outcome.returncode == 0 and not (workspace / "write-probe.txt").exists()
 
 
 class TextSession:
@@ -262,12 +284,12 @@ def main():
                         help="Codex reasoning effort for calls that omit reasoning or select default.")
     parser.add_argument("--allow-model", action="append", default=[], metavar="MODEL")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check-sandbox", action="store_true", help="Verify macOS isolation without opening the listener.")
+    mode.add_argument("--check-sandbox", action="store_true", help="Verify local isolation without opening the listener.")
     mode.add_argument("--diagnose", action="store_true", help="Run a fixed synthetic Codex call without opening the listener.")
     args = parser.parse_args()
     os.umask(0o077)
     token = os.environ.pop("PILOT_TOKEN", "")
-    codex = shutil.which("codex")
+    codex = executable("codex")
     codex_home = args.codex_home.expanduser().resolve()
     if not codex or not codex_home.is_dir():
         parser.error("The Codex CLI and its local CODEX_HOME directory are required.")
@@ -277,10 +299,10 @@ def main():
     if not (args.check_sandbox or args.diagnose) and not re.fullmatch(r"[0-9a-f]{64}", token):
         parser.error("PILOT_TOKEN must contain 64 lowercase hex characters.")
     env = runner_environment(codex_home)
-    if not verify_macos_sandbox(codex, env):
+    if not verify_sandbox(codex, env):
         parser.exit(1, "Проверка изоляции Codex не пройдена. MCP на 8790 не запущен.\n")
     if args.check_sandbox:
-        print("Проверка изоляции macOS пройдена.")
+        print("Проверка изоляции Codex пройдена.")
         return
     session = TextSession(codex, env, args.allow_model, args.default_model, args.default_reasoning)
     if args.diagnose:
