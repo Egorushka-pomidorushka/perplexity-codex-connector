@@ -17,7 +17,20 @@ def child_environment():
 
 def executable(name):
     if sys.platform != "win32":
-        return shutil.which(name)
+        command = shutil.which(name)
+        if sys.platform == "linux" and name == "codex" and command:
+            # bwrap must re-execute the native CLI after entering the sandbox.
+            import platform
+            path = Path(command).resolve()
+            if path.name == "codex.js":
+                machine = platform.machine()
+                arch = {"x86_64": "x64", "aarch64": "arm64"}.get(machine)
+                for vendor in (path.parents[1] / "node_modules/@openai", path.parents[2]):
+                    binary = vendor / f"codex-linux-{arch}/vendor/{machine}-unknown-linux-musl/bin/codex"
+                    if binary.is_file():
+                        return str(binary.resolve())
+            return str(path)
+        return command
     # Never run a shell shim with CLI arguments. Resolve npm's packaged binary.
     for directory in os.get_exec_path():
         base = Path(directory.strip('"'))

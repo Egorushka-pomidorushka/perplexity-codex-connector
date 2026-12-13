@@ -46,6 +46,18 @@ DISABLED_FEATURES = (
 )
 
 
+def policy_flags(codex):
+    flags = POLICY_FLAGS.copy()
+    if sys.platform == "win32":
+        flags.extend(("-c", 'windows.sandbox="elevated"', "-c", "features.prefer_mxc=true"))
+    if sys.platform == "linux":
+        # Grant only the CLI binary for bwrap's second exec, never the surrounding profile.
+        binary = json.dumps(str(Path(codex).resolve()), ensure_ascii=False)
+        setting = next(i for i, flag in enumerate(flags) if ".filesystem=" in flag)
+        flags[setting] = flags[setting][:-1] + ", " + binary + '="read"}'
+    return flags
+
+
 def runner_environment(codex_home):
     env = child_environment()
     env["CODEX_HOME"] = str(codex_home)
@@ -110,7 +122,7 @@ def verify_sandbox(codex, env):
             probe_args = ["/bin/sh", "-c", check, "bridge-sandbox-check",
                           str(public), str(private), str(workspace / "write-probe.txt")]
         command = [
-            codex, *POLICY_FLAGS, "sandbox", "--permission-profile", PROFILE,
+            codex, *policy_flags(codex), "sandbox", "--permission-profile", PROFILE,
             "--include-managed-config", "--cd", str(workspace),
             "--", *probe_args,
         ]
@@ -184,7 +196,7 @@ class TextSession:
                 # skip the project-document helper, which re-execs Codex under Seatbelt on macOS.
                 "-c", "project_doc_max_bytes=0",
                 "-c", 'web_search="disabled"', "-c", 'model_provider="openai"',
-                "-c", "mcp_servers={}", *POLICY_FLAGS, *features,
+                "-c", "mcp_servers={}", *policy_flags(self.codex), *features,
             ]
             if model != "default":
                 command.extend(("--model", model))

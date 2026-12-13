@@ -2,6 +2,7 @@ import base64
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -30,6 +31,7 @@ class ConnectorTests(unittest.TestCase):
             with self.assertRaises(cli.ConnectorError):
                 cli.validate_keys(tunnel, value)
 
+    @patch.object(sys, "platform", "darwin")
     def test_keychain_password_uses_stdin_and_requires_readback(self):
         secret = "b" * 64
         with patch.object(cli.subprocess, "run", return_value=Mock(returncode=0)) as run, \
@@ -39,6 +41,7 @@ class ConnectorTests(unittest.TestCase):
         self.assertNotIn(secret, str(run.call_args.args))
         self.assertIn(secret.encode(), run.call_args.kwargs["input"])
 
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
     def test_private_settings(self):
         cli.ensure_private_directory()
         self.assertEqual(cli.STATE.stat().st_mode & 0o777, 0o700)
@@ -57,6 +60,7 @@ class ConnectorTests(unittest.TestCase):
             with self.assertRaises(cli.ConnectorError):
                 cli.read_settings()
 
+    @unittest.skipIf(os.name == "nt", "POSIX symlink")
     def test_install_is_repeatable_and_preserves_existing_files(self):
         target = self.root / ".local/bin/pplx-connector"
         with patch.object(Path, "home", return_value=self.root):

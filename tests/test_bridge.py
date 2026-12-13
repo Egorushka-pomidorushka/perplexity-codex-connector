@@ -65,7 +65,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("--ephemeral", args)
             self.assertIn("--ignore-user-config", args)
             self.assertIn('web_search="disabled"', args)
-            self.assertTrue(set(bridge.POLICY_FLAGS).issubset(args))
+            self.assertTrue(set(bridge.policy_flags("codex")).issubset(args))
             output = Path(args[args.index("--output-last-message") + 1])
             output.write_bytes(b"a" * 4095 + "ё".encode())
             return proc

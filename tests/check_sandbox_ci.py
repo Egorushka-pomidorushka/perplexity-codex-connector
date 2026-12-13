@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
     root = Path(tmp)
     home = root / "profile"
     home.mkdir(mode=0o700)
