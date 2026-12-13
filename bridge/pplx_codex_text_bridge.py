@@ -110,8 +110,8 @@ def verify_sandbox(codex, env):
             probe_args = ["/bin/sh", "-c", check, "bridge-sandbox-check",
                           str(public), str(private), str(workspace / "write-probe.txt")]
         command = [
-            codex, "sandbox", "--permission-profile", PROFILE,
-            "--include-managed-config", "--cd", str(workspace), *POLICY_FLAGS,
+            codex, *POLICY_FLAGS, "sandbox", "--permission-profile", PROFILE,
+            "--include-managed-config", "--cd", str(workspace),
             "--", *probe_args,
         ]
         try:
@@ -123,7 +123,7 @@ def verify_sandbox(codex, env):
         if outcome.returncode:
             print(f"Sandbox check: {sys.platform}, exit {outcome.returncode}", file=sys.stderr)
             if os.environ.get("PPLX_CI_SANDBOX_CHECK") == "1":
-                report_synthetic_error(outcome.stderr)
+                print(outcome.stderr.decode(errors="replace")[-1400:])
         return outcome.returncode == 0 and not (workspace / "write-probe.txt").exists()
 
 
