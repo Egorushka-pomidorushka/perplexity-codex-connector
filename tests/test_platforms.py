@@ -72,6 +72,7 @@ class SystemTests(unittest.TestCase):
         popen = subprocess.Popen
 
         def spawn(*args, **kwargs):
+            kwargs["stderr"] = None
             process = popen(*args, **kwargs)
             processes.append(process)
             return process

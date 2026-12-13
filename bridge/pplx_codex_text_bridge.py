@@ -134,8 +134,8 @@ def verify_sandbox(codex, env):
             return False
         if outcome.returncode:
             print(f"Sandbox check: {sys.platform}, exit {outcome.returncode}", file=sys.stderr)
-            if os.environ.get("PPLX_CI_SANDBOX_CHECK") == "1":
-                print(outcome.stderr.decode(errors="replace")[-1400:])
+            if sys.platform == "win32" and b"native MXC is unavailable" in outcome.stderr:
+                print("MXC unavailable. Use WSL 2 or a supported Windows 11 build.", file=sys.stderr)
         return outcome.returncode == 0 and not (workspace / "write-probe.txt").exists()
 
 

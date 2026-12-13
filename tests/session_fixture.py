@@ -2,7 +2,8 @@
 import os
 import sys
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import TCPServer
 from pathlib import Path
 
 
@@ -12,7 +13,7 @@ def serve(port, code):
             self.send_response(code)
             self.end_headers()
 
-    with HTTPServer(("127.0.0.1", port), Handler) as server:
+    with TCPServer(("127.0.0.1", port), Handler) as server:
         server.timeout = 0.2
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
