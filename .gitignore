@@ -1,0 +1,16 @@
+.env*
+.venv/
+__pycache__/
+*.py[cod]
+codex-home/
+auth.json
+settings.json
+.cloudflared/
+*.pem
+*.key
+*.sqlite*
+*.log
+node_modules/
+.wrangler/
+worker/wrangler.toml
+.DS_Store

@@ -1,0 +1,9 @@
+name = "codex-mcp"
+main = "worker.js"
+compatibility_date = "2026-12-12"
+workers_dev = true
+preview_urls = false
+
+[[vpc_services]]
+binding = "MCP_MAC"
+service_id = "00000000-0000-0000-0000-000000000000"
