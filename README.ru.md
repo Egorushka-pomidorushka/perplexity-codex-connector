@@ -44,6 +44,22 @@ pplx-connector stop
 
 `start` дожидается готовности туннеля и MCP, затем оставляет их работать в фоне. `status` показывает локальное состояние. Для проверки полного маршрута используйте пример ниже.
 
+## Язык
+
+На русскоязычной системе интерфейс автоматически включается на русском, на остальных — на английском. Команда `pplx-connector language` показывает текущий язык. Чтобы сохранить выбор, выполните `pplx-connector language ru` или `pplx-connector language en`. Команда `pplx-connector language auto` возвращает автоматический выбор. Для одного запуска используйте, например, `pplx-connector --lang ru --help`.
+
+## Обновление
+
+`pplx-connector --version` показывает локальную версию. Для просмотра релизов с кратким описанием выполните `pplx-connector --check-updates` или `pplx-connector --check-versions`. Проверять версии можно во время работы.
+
+```sh
+pplx-connector stop
+pplx-connector update
+pplx-connector start
+```
+
+Для выбора конкретного релиза укажите его номер после `update`. Если у вас v0.1.0 или v0.2.0, сначала [один раз обновите установку через Git](docs/cli.md#update). Там же описаны откат и выпуск новых версий.
+
 ## Проверка в проекте Perplexity
 
 1. Прикрепите [course-test.txt](examples/course-test.txt) к тестовому проекту Perplexity.

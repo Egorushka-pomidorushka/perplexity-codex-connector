@@ -29,7 +29,7 @@ CODEX_HOME="$PWD/bridge/codex-home" codex login
 bridge/.venv/bin/python -B bridge/pplx_codex_text_bridge.py --codex-home "$PWD/bridge/codex-home" --check-sandbox
 ```
 
-Look for “Проверка изоляции Codex пройдена” (isolation check passed). If you see `sandbox_apply`, retry in the regular macOS Terminal app. Nested sandboxing can block the check. [Codex permissions](https://learn.chatgpt.com/docs/permissions)
+Look for “Codex isolation check passed”. If you see `sandbox_apply`, retry in the regular macOS Terminal app. Nested sandboxing can block the check. [Codex permissions](https://learn.chatgpt.com/docs/permissions)
 
 ## 3. Install the command
 

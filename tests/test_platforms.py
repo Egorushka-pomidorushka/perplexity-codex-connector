@@ -79,7 +79,10 @@ class SystemTests(unittest.TestCase):
 
         try:
             with patch.object(subprocess, "Popen", side_effect=spawn):
-                cli.start()
+                cli.write_atomic(cli.STATE / "language", b"en\n")
+                with patch.object(cli.i18n, "language", "ru"):
+                    cli.start()
+                self.assertIn("Коннектор включён", self.output.getvalue())
                 self.assertTrue(cli.supervisor_active())
                 self.assertEqual(cli.read_session_file("status.json")["state"], "ready")
                 cli.status()

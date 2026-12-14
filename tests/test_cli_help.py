@@ -16,13 +16,16 @@ class HelpTests(unittest.TestCase):
         return output.getvalue()
 
     def test_reference_covers_public_flags_and_examples_parse(self):
-        for language, file in (("ru_RU.UTF-8", "cli.md"), ("C", "cli.en.md")):
-            with self.subTest(language=language), patch.object(cli.locale, "setlocale", return_value=language):
+        for language, file in (("ru", "cli.md"), ("en", "cli.en.md")):
+            with self.subTest(language=language), patch.object(cli.i18n, "language", language):
                 parser = cli.build_parser()
                 reference = (cli.ROOT / "docs" / file).read_text(encoding="utf-8")
                 root_help = self.help_text(parser)
                 self.assertIn(file, root_help)
-                for command in ("install", "setup", "start", "status", "stop"):
+                for flag in ("--lang", "--version", "--check-updates", "--check-versions"):
+                    self.assertIn(flag, root_help)
+                    self.assertIn(flag, reference)
+                for command in ("install", "language", "update", "setup", "start", "status", "stop"):
                     self.assertIn(command, root_help)
                     self.assertIn("## " + command, reference)
                     info = self.help_text(parser, command)

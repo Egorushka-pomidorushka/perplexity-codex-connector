@@ -16,7 +16,7 @@ class NativeSandboxTest(unittest.TestCase):
             env = dict(os.environ, CODEX_HOME=str(home),
                        PATH=str(Path("node_modules/.bin").resolve()) + os.pathsep + os.environ["PATH"])
             result = subprocess.run([sys.executable, "bridge/pplx_codex_text_bridge.py", "--codex-home",
-                            str(home), "--check-sandbox"], env=env, capture_output=True)
+                            str(home), "--check-sandbox", "--lang", "en"], env=env, capture_output=True)
             if sys.platform == "win32" and b"MXC unavailable." in result.stderr:
                 self.assertEqual(result.returncode, 1)
                 print("::warning::This Windows runner lacks MXC. Verified refusal to start only.")

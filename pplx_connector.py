@@ -6,7 +6,6 @@ import base64
 import getpass
 import http.client
 import json
-import locale
 import os
 import re
 import signal
@@ -20,6 +19,8 @@ import warnings
 from contextlib import suppress
 from pathlib import Path
 
+from bridge import i18n, updates
+from bridge.i18n import tr
 from bridge.platform_runtime import child_environment, executable
 from bridge.system_support import (
     ConnectorError, acquire_lock, background_options, own_windows_process_tree,
@@ -42,10 +43,14 @@ def ensure_private_directory():
     details = STATE.lstat()
     if sys.platform == "win32":
         if not stat.S_ISDIR(details.st_mode) or details.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ConnectorError("Нужен обычный каталог состояния в LocalAppData.")
+            raise ConnectorError(tr(
+                "Use a regular directory under LocalAppData for connector state.",
+                "Нужен обычный каталог состояния в LocalAppData."))
         return
     if not stat.S_ISDIR(details.st_mode) or details.st_uid != os.getuid() or details.st_mode & 0o077:
-        raise ConnectorError(f"Для каталога {STATE} требуются права 700 и ваш владелец.")
+        raise ConnectorError(tr(
+            f"You must own {STATE} and set its permissions to 700.",
+            f"Для каталога {STATE} требуются права 700 и ваш владелец."))
 
 
 def read_settings():
@@ -55,16 +60,18 @@ def read_settings():
     except FileNotFoundError:
         return {"model": "default", "reasoning": "default", "allowed": []}
     except (OSError, ValueError) as error:
-        raise ConnectorError("Не удалось прочитать настройки коннектора.") from error
+        raise ConnectorError(tr(
+            "Could not read the connector settings.",
+            "Не удалось прочитать настройки коннектора.")) from error
     if not isinstance(values, dict):
-        raise ConnectorError("Неверный формат настроек коннектора.")
+        raise ConnectorError(tr("Invalid connector settings format.", "Неверный формат настроек коннектора."))
     model = values.get("model", "default")
     allowed = values.get("allowed", [])
     reasoning = values.get("reasoning", "default")
     if not isinstance(allowed, list) or not all(isinstance(item, str) and MODEL_ID.fullmatch(item) for item in [model, *allowed]):
-        raise ConnectorError("Неверный идентификатор модели в настройках.")
+        raise ConnectorError(tr("Invalid model ID in settings.", "Неверный идентификатор модели в настройках."))
     if reasoning not in EFFORTS:
-        raise ConnectorError("Неверный уровень reasoning в настройках.")
+        raise ConnectorError(tr("Invalid reasoning level in settings.", "Неверный уровень рассуждения в настройках."))
     return {"model": model, "reasoning": reasoning, "allowed": allowed}
 
 
@@ -99,7 +106,9 @@ def keychain_save(service, value):
     else:
         macos_save(service, value)
     if keychain_read(service) != value:
-        raise ConnectorError(f"Не удалось подтвердить сохранение «{service}».")
+        raise ConnectorError(tr(
+            f"Could not confirm that “{service}” was saved.",
+            f"Не удалось подтвердить сохранение «{service}»."))
 
 
 def macos_save(service, value):
@@ -108,7 +117,9 @@ def macos_save(service, value):
     value_arg = json.dumps(value, ensure_ascii=False)
     command = f"add-generic-password -U -a {account_arg} -s {service_arg} -w {value_arg}\n".encode("utf-8")
     if len(command) >= 4096:
-        raise ConnectorError("Ключ слишком длинный для записи в Связку ключей.")
+        raise ConnectorError(tr(
+            "This key is too long for Keychain.",
+            "Ключ слишком длинный для записи в Связку ключей."))
     # The password prompt in security truncates long input. Send the command
     # over stdin so the token stays out of the system argument list.
     saved = subprocess.run(
@@ -116,7 +127,9 @@ def macos_save(service, value):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False,
     )
     if saved.returncode:
-        raise ConnectorError(f"Не удалось проверить запись «{service}» в Связке ключей.")
+        raise ConnectorError(tr(
+            f"Could not verify the Keychain entry for “{service}”.",
+            f"Не удалось проверить запись «{service}» в Связке ключей."))
 
 
 def valid_tunnel_token(value):
@@ -138,16 +151,26 @@ def valid_pilot_token(value):
 
 def validate_keys(tunnel, pilot):
     if not valid_tunnel_token(tunnel):
-        raise ConnectorError("В хранилище нужен Tunnel token из Networking → Tunnels → ваш туннель → Overview. Выполните setup.")
+        raise ConnectorError(tr(
+            "Run setup with the Cloudflare tunnel token from Networking → Tunnels → your tunnel → Overview.",
+            "В хранилище нужен Tunnel token из Networking → Tunnels → ваш туннель → Overview. Выполните setup."))
     if not valid_pilot_token(pilot):
-        raise ConnectorError("В хранилище нужен текущий 64-символьный API Key MCP. Выполните setup.")
+        raise ConnectorError(tr(
+            "Run setup with the current 64-character MCP API key.",
+            "В хранилище нужен текущий 64-символьный API Key MCP. Выполните setup."))
+
+
+def require_windows_venv():
+    if not (ROOT / "bridge/.venv/Scripts/python.exe").is_file():
+        raise ConnectorError(tr(
+            "Create bridge/.venv as described in docs/windows.en.md.",
+            "Создайте окружение bridge/.venv по инструкции docs/windows.md."))
 
 
 def install_command():
     if sys.platform == "win32":
+        require_windows_venv()
         bin_dir = ROOT / "bin"
-        if not (ROOT / "bridge/.venv/Scripts/python.exe").is_file():
-            raise ConnectorError("Создайте окружение bridge/.venv по инструкции docs/windows.md.")
         import winreg
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, "Environment", 0,
                                 winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
@@ -156,17 +179,23 @@ def install_command():
             except FileNotFoundError:
                 current, kind = "", winreg.REG_EXPAND_SZ
             if kind not in (winreg.REG_SZ, winreg.REG_EXPAND_SZ):
-                raise ConnectorError("Добавьте каталог bin в пользовательский Path вручную.")
+                raise ConnectorError(tr(
+                    "Add the bin directory to your user Path manually.",
+                    "Добавьте каталог bin в пользовательский Path вручную."))
             if not any(Path(os.path.expandvars(part.strip('"'))) == bin_dir
                        for part in current.split(";") if part):
                 winreg.SetValueEx(key, "Path", 0, kind, current.rstrip(";") + (";" if current else "") + str(bin_dir))
         import ctypes
         ctypes.windll.user32.SendMessageTimeoutW(0xffff, 0x001A, 0, "Environment", 2, 2000, None)
-        print(f"Путь к команде: {bin_dir}. Откройте новое окно терминала.")
+        print(tr(
+            f"Command path: {bin_dir}. Open a new terminal window.",
+            f"Путь к команде: {bin_dir}. Откройте новое окно терминала."))
         return
     script = Path(__file__).resolve()
     if not os.access(script, os.X_OK):
-        raise ConnectorError(f"Сделайте {script.name} исполняемым с помощью chmod u+x и повторите install.")
+        raise ConnectorError(tr(
+            f"Run chmod u+x {script.name} and retry install.",
+            f"Сделайте {script.name} исполняемым с помощью chmod u+x и повторите install."))
     bin_dir = Path.home() / ".local" / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     command = bin_dir / "pplx-connector"
@@ -174,11 +203,15 @@ def install_command():
         command.symlink_to(script)
     except FileExistsError:
         if not command.is_symlink() or command.readlink() != script:
-            raise ConnectorError(f"Путь {command} уже занят. Освободите имя команды и повторите install.") from None
-    print(f"Команда установлена в {command}.")
+            raise ConnectorError(tr(
+                f"{command} already exists. Free up the command name and retry install.",
+                f"Путь {command} уже занят. Освободите имя команды и повторите install.")) from None
+    print(tr(f"Command installed at {command}.", f"Команда установлена в {command}."))
     if not any(path and Path(path).resolve() == bin_dir.resolve() for path in os.get_exec_path()):
         profile = "~/.zshrc" if sys.platform == "darwin" else "~/.profile"
-        print(f'Добавьте в {profile} строку export PATH="$HOME/.local/bin:$PATH" и откройте новый терминал.')
+        print(tr(
+            f"Add export PATH=\"$HOME/.local/bin:$PATH\" to {profile} and open a new terminal.",
+            f'Добавьте в {profile} строку export PATH="$HOME/.local/bin:$PATH" и откройте новый терминал.'))
 
 
 def setup(args):
@@ -186,7 +219,9 @@ def setup(args):
     settings = read_settings()
     names = [name for name in [args.default_model, *(args.allow_model or [])] if name is not None]
     if any(not MODEL_ID.fullmatch(name) for name in names):
-        raise ConnectorError("Укажите идентификатор модели Codex, например gpt-6.2-sol.")
+        raise ConnectorError(tr(
+            "Enter a Codex model ID such as gpt-6.2-sol.",
+            "Укажите идентификатор модели Codex, например gpt-6.2-sol."))
     if args.default_model is not None:
         settings["model"] = args.default_model
     if args.default_reasoning is not None:
@@ -195,33 +230,45 @@ def setup(args):
         settings["allowed"] = list(dict.fromkeys(args.allow_model))
 
     if not args.no_store:
+        if sys.platform == "win32":
+            require_windows_venv()
         credentials(args)
     write_json("settings.json", settings)
-    print(f"Настроено. Модель: {settings['model']}, reasoning: {settings['reasoning']}.")
+    print(tr(
+        f"Settings saved. Model: {settings['model']}, reasoning: {settings['reasoning']}.",
+        f"Настроено. Модель: {settings['model']}, уровень рассуждения: {settings['reasoning']}."))
 
 
 def credentials(args=None, prompt=False):
     items = (
-        (TUNNEL_SERVICE, "Tunnel token из Cloudflare", valid_tunnel_token,
+        (TUNNEL_SERVICE, tr("Cloudflare tunnel token", "Tunnel token из Cloudflare"), valid_tunnel_token,
          args and (args.replace_keys or args.replace_tunnel_token)),
-        (MCP_SERVICE, "API Key MCP (64 символа)", valid_pilot_token, args and args.replace_keys),
+        (MCP_SERVICE, tr("MCP API key (64 characters)", "API Key MCP (64 символа)"), valid_pilot_token, args and args.replace_keys),
     )
     values = []
     for service, label, valid, replace in items:
         value = None if replace or prompt else keychain_read(service)
         if not valid(value):
             if args is None and not prompt:
-                raise ConnectorError("Выполните setup или используйте start --prompt.")
+                raise ConnectorError(tr(
+                    "Run setup or use start --prompt.",
+                    "Выполните setup или используйте start --prompt."))
             if not sys.stdin.isatty():
-                raise ConnectorError("Для скрытого ввода ключей нужен интерактивный терминал.")
+                raise ConnectorError(tr(
+                    "Hidden key entry requires an interactive terminal.",
+                    "Для скрытого ввода ключей нужен интерактивный терминал."))
             try:
                 with warnings.catch_warnings():
                     warnings.simplefilter("error", getpass.GetPassWarning)
-                    value = getpass.getpass(f"Вставьте {label}: ").strip()
+                    value = getpass.getpass(tr(f"Paste the {label}: ", f"Вставьте {label}: ")).strip()
             except (getpass.GetPassWarning, EOFError, KeyboardInterrupt):
-                raise ConnectorError("Скрытый ввод ключа отменён или недоступен.") from None
+                raise ConnectorError(tr(
+                    "Hidden key entry was cancelled or is unavailable.",
+                    "Скрытый ввод ключа отменён или недоступен.")) from None
             if not valid(value):
-                raise ConnectorError(f"Некорректный формат. Введите {label} целиком.")
+                raise ConnectorError(tr(
+                    f"Invalid format. Enter the complete {label}.",
+                    f"Некорректный формат. Введите {label} целиком."))
             if not prompt:
                 keychain_save(service, value)
         values.append(value)
@@ -247,7 +294,9 @@ def require_available_ports():
             try:
                 test.bind(("127.0.0.1", port))
             except OSError as error:
-                raise ConnectorError(f"Порт {port} занят или недоступен. Если на нём открыт ручной запуск, остановите его.") from error
+                raise ConnectorError(tr(
+                    f"Port {port} is in use or unavailable. Stop any manually started service using this port.",
+                    f"Порт {port} занят или недоступен. Если на нём открыт ручной запуск, остановите его.")) from error
 
 
 def supervisor_active():
@@ -264,7 +313,7 @@ def supervisor_active():
         return True
 
 
-def commands(settings):
+def bridge_paths():
     existing = Path.home() / "pplx-codex-bridge"
     bridge_dir = ROOT / "bridge"
     bases = (bridge_dir, existing) if sys.platform == "darwin" else (bridge_dir,)
@@ -272,10 +321,31 @@ def commands(settings):
     python = next((base / relative for base in bases if (base / relative).is_file()), None)
     auth = next((base / "codex-home" for base in bases
                  if (base / "codex-home").is_dir()), None)
+    return python, auth
+
+
+def update(version):
+    ensure_private_directory()
+    with (STATE / "supervisor.lock").open("a+b") as lock:
+        try:
+            acquire_lock(lock)
+        except BlockingIOError as error:
+            raise ConnectorError(tr(
+                "Wait for the update to finish or run pplx-connector stop.",
+                "Дождитесь окончания обновления или выполните pplx-connector stop.")) from error
+        python, _ = bridge_paths()
+        updates.update(ROOT, python, version)
+
+
+def commands(settings):
+    bridge_dir = ROOT / "bridge"
+    python, auth = bridge_paths()
     tunnel = executable("cloudflared")
     if python is None or auth is None or not tunnel or not executable("codex"):
-        raise ConnectorError("Проверьте установку Codex, cloudflared, bridge/.venv и авторизацию в bridge/codex-home.")
-    mcp = [str(python), "-B", str(bridge_dir / "pplx_codex_text_bridge.py"), "--codex-home", str(auth),
+        raise ConnectorError(tr(
+            "Check Codex, cloudflared, bridge/.venv and your Codex login in bridge/codex-home.",
+            "Проверьте установку Codex, cloudflared, bridge/.venv и авторизацию в bridge/codex-home."))
+    mcp = [str(python), "-B", str(bridge_dir / "pplx_codex_text_bridge.py"), "--lang", i18n.language, "--codex-home", str(auth),
            "--default-model", settings["model"], "--default-reasoning", settings["reasoning"]]
     for model in settings["allowed"]:
         mcp.extend(("--allow-model", model))
@@ -335,7 +405,9 @@ def supervise():
         try:
             acquire_lock(lock)
         except BlockingIOError as error:
-            raise ConnectorError("Коннектор уже запущен или запускается.") from error
+            raise ConnectorError(tr(
+                "The connector is already running or starting.",
+                "Коннектор уже запущен или запускается.")) from error
 
         require_available_ports()
         write_json("status.json", health)
@@ -356,7 +428,9 @@ def supervise():
                     break
                 for name, process in processes.items():
                     if process.poll() is not None:
-                        raise ConnectorError(f"{name} завершился с кодом {process.returncode}.")
+                        raise ConnectorError(tr(
+                            f"{name} exited with code {process.returncode}.",
+                            f"{name} завершился с кодом {process.returncode}."))
                 now = time.monotonic()
                 if now >= probe_at:
                     probe_at = now + 1
@@ -369,16 +443,18 @@ def supervise():
                         health["state"] = "degraded"
                     elif now >= deadline:
                         pending = ", ".join(name for name, key in (("QUIC", "tunnel"), ("MCP", "mcp")) if not health[key])
-                        raise ConnectorError(f"Не дождался готовности: {pending}.")
+                        raise ConnectorError(tr(
+                            f"Timed out waiting for {pending}.",
+                            f"Не дождался готовности: {pending}."))
                     if health != previous:
                         write_json("status.json", health)
                     if health["state"] == "ready" and not announced:
-                        announce(True, "Коннектор включён: QUIC и MCP готовы.")
+                        announce(True, tr("Connector started. QUIC and MCP are ready.", "Коннектор включён: QUIC и MCP готовы."))
                         announced = True
                 time.sleep(0.2)
 
             if not announced:
-                announce(False, "Запуск остановлен.")
+                announce(False, tr("Startup cancelled.", "Запуск остановлен."))
         except ConnectorError as error:
             if not announced:
                 announce(False, str(error))
@@ -399,13 +475,15 @@ def supervise():
 def start(prompt=False):
     ensure_private_directory()
     if supervisor_active():
-        raise ConnectorError("Коннектор уже работает или запускается. Выполните status.")
+        raise ConnectorError(tr(
+            "The connector is already running or starting. Run status.",
+            "Коннектор уже работает или запускается. Выполните status."))
     require_available_ports()
     settings = read_settings()
     commands(settings)
     tunnel, pilot = credentials(prompt=prompt)
     process = subprocess.Popen(
-        [sys.executable, "-B", str(Path(__file__).resolve()), "_supervise"], **background_options(),
+        [sys.executable, "-B", str(Path(__file__).resolve()), "_supervise", "--lang", i18n.language], **background_options(),
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
     try:
@@ -414,11 +492,13 @@ def start(prompt=False):
         with process.stdout:
             reply = read_announcement(process, START_TIMEOUT + 6)
         if not reply:
-            raise ConnectorError("Фоновая сессия завершилась во время запуска.")
+            raise ConnectorError(tr(
+                "The background session exited during startup.",
+                "Фоновая сессия завершилась во время запуска."))
         result = json.loads(reply)
     except KeyboardInterrupt:
         process.terminate()
-        raise ConnectorError("Запуск прерван.") from None
+        raise ConnectorError(tr("Startup interrupted.", "Запуск прерван.")) from None
     if not result["ok"]:
         raise ConnectorError(result["message"])
     print(result["message"])
@@ -426,76 +506,110 @@ def start(prompt=False):
 
 def status():
     if not supervisor_active():
-        print("Коннектор выключен.")
+        print(tr("Connector is off.", "Коннектор выключен."))
         return
     current = read_session_file("status.json")
     if not current:
-        print("Коннектор запускается.")
+        print(tr("Connector is starting.", "Коннектор запускается."))
         return
-    labels = {"starting": "Запускается", "ready": "Работает", "degraded": "Часть соединения недоступна", "stopping": "Останавливается"}
-    print(f"{labels[current['state']]}. Модель: {current['model']}, reasoning: {current['reasoning']}.")
+    labels = {
+        "starting": tr("Starting", "Запускается"),
+        "ready": tr("Running", "Работает"),
+        "degraded": tr("Connection degraded", "Часть соединения недоступна"),
+        "stopping": tr("Stopping", "Останавливается"),
+    }
+    print(tr(
+        f"{labels[current['state']]}. Model: {current['model']}, reasoning: {current['reasoning']}.",
+        f"{labels[current['state']]}. Модель: {current['model']}, уровень рассуждения: {current['reasoning']}."))
 
 
 def stop():
     if not supervisor_active():
-        print("Коннектор уже выключен.")
+        print(tr("Connector is already off.", "Коннектор уже выключен."))
         return
     requested = None
     deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         if not supervisor_active():
-            print("Туннель и MCP остановлены.")
+            print(tr("Tunnel and MCP stopped.", "Туннель и MCP остановлены."))
             return
         identifier = read_session_file("status.json").get("id")
         if requested is None and identifier:
             write_json("stop.json", {"id": identifier})
             requested = identifier
         elif requested is not None and identifier and identifier != requested:
-            print("Предыдущая сессия остановлена.")
+            print(tr("The previous session stopped.", "Предыдущая сессия остановлена."))
             return
         time.sleep(0.15)
-    raise ConnectorError("Остановка ещё не завершилась. Выполните status.")
+    raise ConnectorError(tr(
+        "Shutdown is still in progress. Run status.",
+        "Остановка ещё не завершилась. Выполните status."))
+
+
+def language(preference):
+    if preference is not None:
+        ensure_private_directory()
+        write_atomic(STATE / "language", (preference + "\n").encode("ascii"))
+        i18n.select(preference)
+    mode = preference or i18n.saved_language(STATE)
+    label = tr("English", "английский") if i18n.language == "en" else tr("Russian", "русский")
+    print(tr(f"Interface language: {label}. Saved setting: {mode}.",
+             f"Язык интерфейса: {label}. Сохранённый режим: {mode}."))
 
 
 def build_parser():
-    language = locale.setlocale(locale.LC_CTYPE).lower()
-
-    def tr(en, ru):
-        return ru if language.startswith(("ru", "russian")) else en
-
     def examples(*commands):
         return "\n".join("  pplx-connector " + command for command in commands)
 
     guide = tr(f"Full guide: {ROOT / 'docs/cli.en.md'}", f"Справочник: {ROOT / 'docs/cli.md'}")
     parser = argparse.ArgumentParser(
-        prog="pplx-connector", formatter_class=argparse.RawDescriptionHelpFormatter,
+        prog="pplx-connector", formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False,
         description=tr(__doc__, "Управление коннектором Perplexity → Codex на macOS, Linux и Windows."),
-        epilog=examples("setup --help", "start --prompt", "status", "stop") + "\n\n" + guide,
+        epilog=examples("setup --help", "start --prompt", "status", "stop", "--check-updates", "update") + "\n\n" + guide,
     )
-    subcommands = parser.add_subparsers(dest="action", required=True)
+    i18n.add_language_flag(parser)
+    queries = parser.add_mutually_exclusive_group()
+    queries.add_argument("--version", dest="query", action="store_const", const="version",
+                         help=tr("Show the installed version offline.", "Показать установленную версию без сети."))
+    queries.add_argument("--check-updates", "--check-versions", dest="query", action="store_const", const="versions",
+                         help=tr("List stable releases and changes on GitHub.",
+                                 "Показать стабильные версии на GitHub и список изменений."))
+    subcommands = parser.add_subparsers(dest="action", title=tr("commands", "команды"))
 
     def command(name, summary, *sample):
         return subcommands.add_parser(
-            name, help=summary, description=summary,
+            name, help=summary, description=summary, allow_abbrev=False,
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog=examples(*sample) + "\n\n" + guide,
         )
 
     command("install", tr("Make the command available from any folder.",
                           "Сделать команду доступной из любой папки."), "install")
+    preference = command("language", tr("Show or change the interface language.",
+                                        "Показать или изменить язык интерфейса."),
+                         "language", "language en", "language ru", "language auto")
+    preference.add_argument("preference", nargs="?", choices=i18n.LANGUAGES, help=tr(
+        "Use English (en), Russian (ru), or follow the system language (auto).",
+        "Английский (en), русский (ru) или язык системы (auto)."))
+    upgrade = command("update", tr("Install the latest stable release or switch to a specific version.",
+                                    "Установить последнюю стабильную или выбранную версию."),
+                      "update", "update X.Y.Z")
+    upgrade.add_argument("version", nargs="?", metavar=tr("VERSION", "ВЕРСИЯ"), help=tr(
+        "Stable release tag (X.Y.Z or vX.Y.Z). See --check-versions.",
+        "Номер стабильного релиза (X.Y.Z или vX.Y.Z). Список доступен через --check-versions."))
     configure = command(
         "setup", tr("Save credentials and preferences for the next start.",
                     "Настроить ключи и параметры для следующего запуска."),
         "setup", "setup --no-store --default-reasoning medium",
         "setup --default-model MODEL_A --allow-model MODEL_B --allow-model MODEL_C",
     )
-    configure.add_argument("--default-model", metavar="MODEL", help=tr(
+    configure.add_argument("--default-model", metavar=tr("MODEL", "МОДЕЛЬ"), help=tr(
         "Model for calls without an override. Use default to let Codex choose.",
         "Модель для запросов без явного выбора. Значение default возвращает выбор Codex."))
-    configure.add_argument("--default-reasoning", choices=EFFORTS, metavar="LEVEL", help=tr(
+    configure.add_argument("--default-reasoning", choices=EFFORTS, metavar=tr("LEVEL", "УРОВЕНЬ"), help=tr(
         "Reasoning effort. Supported levels depend on the model.",
         "Уровень рассуждения. Доступные уровни зависят от модели.") + " " + ", ".join(EFFORTS))
-    configure.add_argument("--allow-model", action="append", metavar="MODEL", help=tr(
+    configure.add_argument("--allow-model", action="append", metavar=tr("MODEL", "МОДЕЛЬ"), help=tr(
         "Replace the extra model list. Repeat this flag for each model to keep.",
         "Заменить список дополнительных моделей. Повторите флаг для каждой нужной модели."))
     change_keys = configure.add_mutually_exclusive_group()
@@ -523,9 +637,13 @@ def build_parser():
 def main():
     if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = build_parser()
     os.umask(0o077)
-    if sys.argv[1:] == ["_supervise"]:
+    with i18n.cli_language(STATE) as argv:
+        return dispatch(argv)
+
+
+def dispatch(argv):
+    if argv == ["_supervise"]:
         # This entry point receives credentials over an anonymous pipe from start.
         try:
             # Keep the Windows job alive across the entire supervision loop.
@@ -536,11 +654,26 @@ def main():
         except ConnectorError as error:
             announce(False, str(error))
             return 1
-    args = parser.parse_args()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if bool(args.query) == bool(args.action):
+        parser.error(tr(
+            "Specify one command or one query flag. See pplx-connector --help.",
+            "Укажите одну команду или один флаг проверки. См. pplx-connector --help."))
     if sys.platform not in ("darwin", "linux", "win32"):
-        parser.exit(1, "Поддерживаются macOS, Linux и Windows.\n")
+        parser.exit(1, tr(
+            "Supported platforms are macOS, Linux and Windows.\n",
+            "Поддерживаются macOS, Linux и Windows.\n"))
     try:
-        if args.action == "setup":
+        if args.query == "version":
+            updates.show_version(ROOT)
+        elif args.query == "versions":
+            updates.show_releases(ROOT)
+        elif args.action == "language":
+            language(args.preference)
+        elif args.action == "update":
+            update(args.version)
+        elif args.action == "setup":
             setup(args)
         elif args.action == "start":
             start(args.prompt)
@@ -549,7 +682,9 @@ def main():
     except ConnectorError as error:
         parser.exit(1, f"{error}\n")
     except (OSError, ValueError) as error:
-        parser.exit(1, f"Не удалось выполнить {args.action}: {type(error).__name__}.\n")
+        parser.exit(1, tr(
+            f"Could not run {args.action or args.query}: {type(error).__name__}.\n",
+            f"Не удалось выполнить {args.action or args.query}: {type(error).__name__}.\n"))
     return 0
 
 

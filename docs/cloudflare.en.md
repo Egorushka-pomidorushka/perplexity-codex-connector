@@ -118,7 +118,7 @@ pplx-connector status
 
 Paste the **Tunnel token** from step 1 at the first hidden prompt and the **MCP API key** at the second. For sessions without stored keys, replace `setup` and `start` with `pplx-connector start --prompt` each time.
 
-**Checkpoint.** Look for “Работает” (running) and a connected tunnel. On the host, `curl -i http://127.0.0.1:8790/mcp` without the key should return **401**. Use `curl.exe` on Windows.
+**Checkpoint.** Look for “Running” and a connected tunnel. On the host, `curl -i http://127.0.0.1:8790/mcp` without the key should return **401**. Use `curl.exe` on Windows.
 
 ## 7. Connect Perplexity
 

@@ -17,6 +17,10 @@ pplx-connector stop
 | --- | --- |
 | List all commands | `pplx-connector --help` |
 | See the flags for a command | `pplx-connector setup --help` |
+| Check the installed version offline | `pplx-connector --version` |
+| Browse stable releases and changes | `pplx-connector --check-updates` or `pplx-connector --check-versions` |
+| Install the latest stable version | `pplx-connector update` |
+| Switch to a particular version | `pplx-connector update X.Y.Z` |
 | Use the command from any directory | [Install it from the project directory](#install) |
 | Save both keys once | `pplx-connector setup` |
 | Start with saved keys | `pplx-connector start` |
@@ -49,7 +53,62 @@ This creates the link `~/.local/bin/pplx-connector`. If the directory is missing
 
 This adds the project's `bin` directory to your user `Path`. Open a new PowerShell window.
 
-Keep the checkout in place on all platforms. Run `pplx-connector status` to check the installation. “Коннектор выключен” means the command is available and the session is off.
+Keep the checkout in place on all platforms. Run `pplx-connector status` to check the installation. “Connector is off” means the command is available and the session is off.
+
+## language
+
+Run `pplx-connector language` to see the effective language and saved setting. The default `auto` mode selects Russian on Russian-language systems and English everywhere else. It follows the user's interface language on macOS and Windows and the message locale on Linux and WSL (`LC_ALL`, then `LC_MESSAGES`, then `LANG`).
+
+| Action | Command |
+| --- | --- |
+| Save English | `pplx-connector language en` |
+| Save Russian | `pplx-connector language ru` |
+| Follow the system again | `pplx-connector language auto` |
+| See help in English once | `pplx-connector --lang en --help` |
+| Check releases in Russian once | `pplx-connector --check-versions --lang ru` |
+
+The `--lang` flag accepts `en`, `ru` and `auto` for one invocation, including the standalone bridge diagnostics. The `language` command saves your choice in a file named `language` beside `settings.json`. Credentials and model preferences stay unchanged. Codex still answers in the language of the question.
+
+## update
+
+Use a Git clone with Git 2.29 or newer. From any directory, run `pplx-connector --check-updates` or its alias `pplx-connector --check-versions`. The command fetches official release tags into a separate Git namespace and lists the changes, marking the installed and latest stable versions. It leaves project files and local tags untouched. You can check during a session. Outside a tagged release, `--version` shows the commit ID.
+
+To install the latest stable release, run these commands in order.
+
+```sh
+pplx-connector stop
+pplx-connector update
+pplx-connector --version
+pplx-connector start
+```
+
+To roll back or pick another release, replace the second command with `pplx-connector update X.Y.Z`. Use a listed version number with or without the `v` prefix. The selection persists until you switch again. Starting the connector never triggers an automatic update.
+
+The command checks out the release commit in detached HEAD mode and preserves your branches. Save any edits to tracked files first. If `bridge/requirements.txt` changes, the command runs pip in the bridge virtual environment. On installation failure, it restores the previous code and attempts to reinstall the previous requirements. Saved credentials, settings and the Codex profile stay in place. This updates local project files only. Deploy the Cloudflare Worker separately.
+
+### First upgrade from v0.1.0 or v0.2.0
+
+These releases predate the `update` command. Upgrade to v0.3.1 once using Git. In the project directory, confirm that `origin` points to the official repository, check `git status` and save any edits. Run each step separately and stop on error.
+
+```sh
+pplx-connector stop
+git fetch origin tag v0.3.1
+git checkout --detach --no-overwrite-ignore refs/tags/v0.3.1
+pplx-connector --version
+```
+
+If requirements changed, repeat the pip installation step in your platform guide. Your credentials remain valid. If you switch back to these older releases, save the printed Git command for returning or repeat the steps above. v0.1.0 only supports macOS.
+
+### Publishing a version
+
+After testing, update the [changelog](../CHANGELOG.md) and commit it with the code. Create an annotated `vX.Y.Z` tag on the tested commit. Separate English and Russian descriptions in the subject with ` | ` including spaces. A single description is shown in both languages. Replace the version and description in this example.
+
+```sh
+git tag -a vX.Y.Z -m "Added version selection | Добавлен выбор версии"
+git push origin refs/tags/vX.Y.Z
+```
+
+Verify with `pplx-connector --check-versions`. Use a new version number for fixes. The highest numeric version wins. Suffixes like `-rc.1` keep test builds out of the list. Lightweight tags use the commit subject. A separate GitHub Release is optional.
 
 ## setup
 
@@ -131,11 +190,11 @@ Shows local readiness and, when available, the active model and reasoning level.
 
 | Terminal message | What to do |
 | --- | --- |
-| Коннектор выключен | Off. Run `start` or `start --prompt`. |
-| Запускается | Starting. Wait a few seconds and repeat `status`. |
-| Работает | The bridge and tunnel are ready. Try a Perplexity request. |
-| Часть соединения недоступна | Part of the connection is unavailable. Check the network and [Cloudflare setup](cloudflare.en.md). |
-| Останавливается | Stopping. Wait for shutdown before restarting. |
+| Connector is off | Off. Run `start` or `start --prompt`. |
+| Starting | Starting. Wait a few seconds and repeat `status`. |
+| Running | The bridge and tunnel are ready. Try a Perplexity request. |
+| Connection degraded | Part of the connection is unavailable. Check the network and [Cloudflare setup](cloudflare.en.md). |
+| Stopping | Stopping. Wait for shutdown before restarting. |
 
 ## stop
 

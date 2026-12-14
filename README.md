@@ -16,7 +16,7 @@ Codex CLI  ← Python MCP bridge on 127.0.0.1:8790 ← cloudflared
 
 ## Get started
 
-You need Python 3.11+, Node.js with npm, Codex CLI, `cloudflared`, a Cloudflare account and remote MCP access in Perplexity. The CLI currently prints status and error messages in Russian.
+You need Python 3.11+, Node.js with npm, Codex CLI, `cloudflared`, a Cloudflare account and remote MCP access in Perplexity.
 
 **1. Choose your computer.** Follow one guide to install the command and verify the Codex sandbox.
 
@@ -43,6 +43,22 @@ pplx-connector stop
 Use `pplx-connector start --prompt` to enter both keys for one session without saving them. Use `setup --no-store` for model settings without accessing a credential store.
 
 `start` waits for the tunnel and bridge, then runs them in the background. `status` reports local readiness. To check the entire route, use the example below.
+
+## Language
+
+The interface defaults to English and automatically uses Russian on Russian-language systems. Run `pplx-connector language` to see the current setting. Save a choice with `pplx-connector language en` or `pplx-connector language ru`. Restore automatic selection with `pplx-connector language auto`. To switch just once, try `pplx-connector --lang en --help`.
+
+## Updates
+
+Run `pplx-connector --version` offline or use `pplx-connector --check-updates` (also `--check-versions`) to list stable releases with short descriptions. You can check during a session.
+
+```sh
+pplx-connector stop
+pplx-connector update
+pplx-connector start
+```
+
+Pass a release number after `update` to select a specific version. For v0.1.0 and v0.2.0, [upgrade once with Git](docs/cli.en.md#update). The guide also covers rollbacks and publishing releases.
 
 ## Try it in a project
 

@@ -15,8 +15,12 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 if __package__:
+    from . import i18n
+    from .system_support import state_directory
     from .platform_runtime import child_environment, executable
 else:
+    import i18n
+    from system_support import state_directory
     from platform_runtime import child_environment, executable
 
 import uvicorn
@@ -25,6 +29,7 @@ from mcp.types import ToolAnnotations
 from starlette.responses import PlainTextResponse
 
 
+tr = i18n.tr
 SESSION_SECONDS = 45 * 60
 TURN_SECONDS = 45
 MAX_CALLS = 10
@@ -81,13 +86,14 @@ def failure_reason(stderr):
 
 def report_synthetic_error(stderr):
     """Print redacted setup diagnostics, only for the fixed local synthetic check."""
-    print(f"Категория: {failure_reason(stderr)}")
+    print(tr("Category", "Категория") + f": {failure_reason(stderr)}")
     for line in stderr.decode("utf-8", errors="replace").splitlines():
         if not re.search(r"(?i)\berror\b|\bfailed\b|unsupported|permission denied", line):
             continue
         if re.search(r"(?i)authorization|bearer|cookie|secret|token|api.key|request.body|prompt|header", line):
             continue
-        redacted = re.sub(r"https?://\S+|\b(?:sk-[\w-]+|eyJ[\w.-]+|[0-9a-f]{24,})\b", "[скрыто]", line)
+        redacted = re.sub(r"https?://\S+|\b(?:sk-[\w-]+|eyJ[\w.-]+|[0-9a-f]{24,})\b",
+                          tr("[redacted]", "[скрыто]"), line)
         print(redacted.replace(str(Path.home()), "~")[:350])
 
 
@@ -133,9 +139,11 @@ def verify_sandbox(codex, env):
         except (OSError, subprocess.TimeoutExpired):
             return False
         if outcome.returncode:
-            print(f"Sandbox check: {sys.platform}, exit {outcome.returncode}", file=sys.stderr)
+            print(tr(f"Sandbox check: {sys.platform}, exit {outcome.returncode}",
+                     f"Проверка изоляции: {sys.platform}, код {outcome.returncode}"), file=sys.stderr)
             if sys.platform == "win32" and b"native MXC is unavailable" in outcome.stderr:
-                print("MXC unavailable. Use WSL 2 or a supported Windows 11 build.", file=sys.stderr)
+                print(tr("MXC unavailable. Use WSL 2 or a supported Windows 11 build.",
+                         "MXC недоступен. Используйте WSL 2 или совместимую сборку Windows 11."), file=sys.stderr)
         return outcome.returncode == 0 and not (workspace / "write-probe.txt").exists()
 
 
@@ -290,35 +298,53 @@ async def serve(app, deadline):
 def main():
     if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description=__doc__)
+    with i18n.cli_language(state_directory()) as argv:
+        return dispatch(argv)
+
+
+def dispatch(argv):
+    parser = argparse.ArgumentParser(allow_abbrev=False, description=tr(
+        __doc__, "Локальная текстовая сессия Codex для коннектора Perplexity MCP."))
+    i18n.add_language_flag(parser)
     parser.add_argument("--codex-home", type=Path, default=Path.home() / "pplx-codex-bridge" / "codex-home",
-                        help="Directory for the dedicated Codex profile and login.")
-    parser.add_argument("--default-model", default="default", metavar="MODEL",
-                        help="Codex model for calls that omit model or select default.")
+                        help=tr("Directory for the dedicated Codex profile and login.",
+                                "Каталог отдельного профиля и авторизации Codex."))
+    parser.add_argument("--default-model", default="default", metavar=tr("MODEL", "МОДЕЛЬ"),
+                        help=tr("Codex model for calls that omit model or select default.",
+                                "Модель Codex для запросов без выбора модели или со значением default."))
     parser.add_argument("--default-reasoning", default="default", choices=REASONING_VALUES,
-                        help="Codex reasoning effort for calls that omit reasoning or select default.")
-    parser.add_argument("--allow-model", action="append", default=[], metavar="MODEL",
-                        help="Allow an extra model for this session. Repeat for multiple models.")
+                        help=tr("Codex reasoning effort for calls that omit reasoning or select default.",
+                                "Уровень рассуждения, если он не задан или выбран default."))
+    parser.add_argument("--allow-model", action="append", default=[], metavar=tr("MODEL", "МОДЕЛЬ"),
+                        help=tr("Allow an extra model for this session. Repeat for multiple models.",
+                                "Разрешить дополнительную модель. Повторите для каждой модели."))
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check-sandbox", action="store_true", help="Verify local isolation without opening the listener.")
-    mode.add_argument("--diagnose", action="store_true", help="Run a fixed synthetic Codex call without opening the listener.")
-    args = parser.parse_args()
+    mode.add_argument("--check-sandbox", action="store_true", help=tr(
+        "Verify local isolation without opening the listener.", "Проверить изоляцию без запуска сервера."))
+    mode.add_argument("--diagnose", action="store_true", help=tr(
+        "Run a fixed synthetic Codex call without opening the listener.",
+        "Отправить тестовый запрос в Codex без запуска сервера."))
+    args = parser.parse_args(argv)
     os.umask(0o077)
     token = os.environ.pop("PILOT_TOKEN", "")
     codex = executable("codex")
     codex_home = args.codex_home.expanduser().resolve()
     if not codex or not codex_home.is_dir():
-        parser.error("The Codex CLI and its local CODEX_HOME directory are required.")
+        parser.error(tr("The Codex CLI and its local CODEX_HOME directory are required.",
+                        "Для запуска нужны Codex CLI и локальный каталог CODEX_HOME."))
     model_names = (args.default_model, *args.allow_model)
     if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name) for name in model_names):
-        parser.error("Use a plain Codex model ID with --default-model and --allow-model.")
+        parser.error(tr("Use a plain Codex model ID with --default-model and --allow-model.",
+                        "Укажите идентификатор модели Codex для --default-model и --allow-model."))
     if not (args.check_sandbox or args.diagnose) and not re.fullmatch(r"[0-9a-f]{64}", token):
-        parser.error("PILOT_TOKEN must contain 64 lowercase hex characters.")
+        parser.error(tr("PILOT_TOKEN must contain 64 lowercase hex characters.",
+                        "PILOT_TOKEN должен содержать 64 символа от 0 до 9 и от a до f."))
     env = runner_environment(codex_home)
     if not verify_sandbox(codex, env):
-        parser.exit(1, "Проверка изоляции Codex не пройдена. MCP на 8790 не запущен.\n")
+        parser.exit(1, tr("Codex isolation check failed. MCP did not start on port 8790.\n",
+                          "Проверка изоляции Codex не пройдена. MCP на 8790 не запущен.\n"))
     if args.check_sandbox:
-        print("Проверка изоляции Codex пройдена.")
+        print(tr("Codex isolation check passed.", "Проверка изоляции Codex пройдена."))
         return
     session = TextSession(codex, env, args.allow_model, args.default_model, args.default_reasoning)
     if args.diagnose:
@@ -326,13 +352,14 @@ def main():
                                                 session.default_model, TURN_SECONDS,
                                                 reasoning=session.default_reasoning, diagnose=True))
         if outcome.get("answer") == "TEST_OK":
-            print("Codex CLI: синтетическая проверка пройдена.")
+            print(tr("Codex CLI: synthetic check passed.", "Codex CLI: синтетическая проверка пройдена."))
         else:
             parser.exit(1, f"Codex CLI: {outcome['status']}.\n")
         return
-    print("Текстовая сессия Codex: до 45 минут, до 10 запросов. Ctrl+C завершает сессию.", flush=True)
-    print(f"Модель Codex по умолчанию: {session.default_model}.", flush=True)
-    print(f"Reasoning по умолчанию: {session.default_reasoning}.", flush=True)
+    print(tr("Codex text session: up to 45 minutes and 10 calls. Press Ctrl+C to stop.",
+             "Текстовая сессия Codex: до 45 минут, до 10 запросов. Ctrl+C завершает сессию."), flush=True)
+    print(tr("Default Codex model", "Модель Codex по умолчанию") + f": {session.default_model}.", flush=True)
+    print(tr("Default reasoning", "Уровень рассуждения по умолчанию") + f": {session.default_reasoning}.", flush=True)
     asyncio.run(serve(build_app(token, session), session.deadline))
 
 

@@ -35,7 +35,7 @@ codex.cmd login
 .\bridge\.venv\Scripts\python.exe bridge\pplx_codex_text_bridge.py --codex-home "$env:CODEX_HOME" --check-sandbox
 ```
 
-Wait for “Проверка изоляции Codex пройдена” (isolation check passed). If MXC is unavailable, use [WSL 2](linux.en.md). Do not grant the profile general read access to your drives.
+Wait for “Codex isolation check passed”. If MXC is unavailable, use [WSL 2](linux.en.md). Do not grant the profile general read access to your drives.
 
 ## 4. Install the command
 

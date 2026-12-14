@@ -8,6 +8,12 @@ import uuid
 from pathlib import Path
 
 
+if __package__:
+    from .i18n import tr
+else:
+    from i18n import tr
+
+
 class ConnectorError(Exception):
     pass
 
@@ -57,12 +63,16 @@ def secret_service(service, value=None):
         result = subprocess.run(args, input=(value or "").encode(), capture_output=True,
                                 timeout=60, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise ConnectorError("Нужны secret-tool и разблокированное хранилище Secret Service. "
-                             "Без сохранения ключей используйте start --prompt.") from exc
+        raise ConnectorError(tr(
+            "Install secret-tool and unlock Secret Service or use start --prompt.",
+            "Нужны secret-tool и разблокированное хранилище Secret Service. "
+            "Без сохранения ключей используйте start --prompt.")) from exc
     if result.returncode:
         if value is None and result.returncode == 1 and not result.stderr.strip():
             return None
-        raise ConnectorError("Secret Service недоступен. Разблокируйте хранилище или используйте start --prompt.")
+        raise ConnectorError(tr(
+            "Secret Service is unavailable. Unlock the keyring or use start --prompt.",
+            "Secret Service недоступен. Разблокируйте хранилище или используйте start --prompt."))
     if value is None:
         return result.stdout.decode().rstrip("\r\n")
 
@@ -80,7 +90,9 @@ def windows_secret(state, service, value=None):
         protected = win32crypt.CryptProtectData(value.encode(), service, service.encode(), None, None, 1)
         write_atomic(target, protected)
     except pywintypes.error as exc:
-        raise ConnectorError("Ошибка Windows DPAPI. Проверьте учетную запись или выполните setup --replace-keys.") from exc
+        raise ConnectorError(tr(
+            "Windows DPAPI error. Check your account or run setup --replace-keys.",
+            "Ошибка Windows DPAPI. Проверьте учетную запись или выполните setup --replace-keys.")) from exc
 
 
 def acquire_lock(handle):
@@ -136,4 +148,4 @@ def read_announcement(process, timeout):
         if select.select([pipe], [], [], timeout)[0]:
             return pipe.readline(4096)
     process.terminate()
-    raise ConnectorError("Не дождался ответа фоновой сессии.")
+    raise ConnectorError(tr("Timed out waiting for the background session.", "Не дождался ответа фоновой сессии."))
